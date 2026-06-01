@@ -3,13 +3,10 @@ import { AsciiRenderer } from "@react-three/drei";
 import ScrollingBannerText from "./ScrollingBannerText";
 import styles from "@/app/page.module.css";
 
-export default function Overlay({ hash, setHash, toggleOverlay }) {
+export default function Overlay({ hash, onClose }) {
   return (
     <div
-      onClick={() => {
-        toggleOverlay(false);
-        setHash(null);
-      }}
+      onClick={onClose}
       className={styles.overlay}
     >
       {hash ? (

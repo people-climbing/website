@@ -62,6 +62,12 @@ export default function VideoPage() {
     }
   };
 
+  const handleOverlayClose = () => {
+    toggleOverlay(false);
+    setHash(null);
+    setSelected(null);
+  };
+
   return (
     <KeyboardControls map={map}>
       <main className={styles.main}>
@@ -84,9 +90,10 @@ export default function VideoPage() {
         
         <div className={styles.grid}>
           <Canvas
-            dpr={[1, 2]}
+            dpr={showOverlay ? 1 : [1, 1.5]}
+            frameloop={showOverlay ? "demand" : "always"}
             performance={{ min: 0.5 }}
-            gl={{ antialias: true }}
+            gl={{ antialias: !showOverlay }}
           >
             <Suspense fallback={null}>
               <color attach="background" args={["#000000"]} />
@@ -126,18 +133,21 @@ export default function VideoPage() {
                     select={setSelected}
                     toggleOverlay={toggleOverlay}
                     setHash={setHash}
+                    overlayOpen={showOverlay}
                     isSelected={selected === idx}
                   />
                 ))}
               </group>
 
-              <EffectComposer>
-                <Bloom 
-                  intensity={0.4} 
-                  luminanceThreshold={0.9} 
-                  mipmapBlur 
-                />
-              </EffectComposer>
+              {!showOverlay && (
+                <EffectComposer>
+                  <Bloom 
+                    intensity={0.4} 
+                    luminanceThreshold={0.9} 
+                    mipmapBlur 
+                  />
+                </EffectComposer>
+              )}
 
               <KeyboardHandler 
                 onMove={handleKeyboardSelection} 
@@ -153,7 +163,7 @@ export default function VideoPage() {
         </div>
 
         {showOverlay && (
-          <Overlay hash={hash} setHash={setHash} toggleOverlay={toggleOverlay} />
+          <Overlay hash={hash} onClose={handleOverlayClose} />
         )}
       </main>
     </KeyboardControls>

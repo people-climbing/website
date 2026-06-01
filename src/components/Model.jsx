@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useMemo } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -11,10 +11,19 @@ export default function Model({
   select,
   setHash,
   toggleOverlay,
+  overlayOpen,
   isSelected,
 }) {
   const modelRef = useRef();
+  const clickedRef = useRef(false);
+  const [isHovered, setIsHovered] = useState(false);
   const { scene } = useGLTF(`/models/${model.name}/scene.gltf`);
+
+  useEffect(() => {
+    if (!overlayOpen) {
+      clickedRef.current = false;
+    }
+  }, [overlayOpen]);
 
   // Ensure all meshes in the scene cast/receive shadows
   useMemo(() => {
@@ -26,10 +35,10 @@ export default function Model({
     });
   }, [scene]);
 
-  // Simple rotation for the model
-  useFrame(({ clock }) => {
-    if (modelRef.current) {
-      modelRef.current.rotation.y = -clock.getElapsedTime() / 2;
+  // Rotate only while hovered.
+  useFrame((_, delta) => {
+    if (modelRef.current && isHovered) {
+      modelRef.current.rotation.y -= delta * 0.5;
     }
   });
 
@@ -75,10 +84,19 @@ export default function Model({
           ref={modelRef}
           onPointerOver={(e) => {
             e.stopPropagation();
+            setIsHovered(true);
             select(idx);
+          }}
+          onPointerOut={(e) => {
+            e.stopPropagation();
+            setIsHovered(false);
+            if (!clickedRef.current) {
+              select(null);
+            }
           }}
           onClick={(e) => {
             e.stopPropagation();
+            clickedRef.current = true;
             select(idx);
             setHash(model.hash);
             toggleOverlay(true);
