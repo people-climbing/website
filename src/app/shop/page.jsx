@@ -293,12 +293,12 @@ export default function ShopPage() {
 
                 <div className={styles.imageFrame}>
                   <img
-                    src={item.primaryImg.src}
+                    src={item.primaryImg.shopSrc || item.primaryImg.src}
                     alt={item.primaryImg.alt || item.title}
                     className={styles.primaryImg}
                   />
                   <img
-                    src={item.hoverImg.src}
+                    src={item.hoverImg.shopSrc || item.hoverImg.src}
                     alt={item.hoverImg.alt || `${item.title} back view`}
                     className={styles.hoverImg}
                   />
@@ -367,12 +367,12 @@ export default function ShopPage() {
 
                     <div className={styles.imageFrame}>
                       <img
-                        src={item.primaryImg.src}
+                        src={item.primaryImg.shopSrc || item.primaryImg.src}
                         alt={item.primaryImg.alt || item.title}
                         className={styles.primaryImg}
                       />
                       <img
-                        src={item.hoverImg.src}
+                        src={item.hoverImg.shopSrc || item.hoverImg.src}
                         alt={item.hoverImg.alt || `${item.title} back view`}
                         className={styles.hoverImg}
                       />
