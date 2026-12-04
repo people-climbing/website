@@ -47,6 +47,13 @@
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 16px;
+  filter: none;
+  text-shadow: none;
+}
+
+.image-container * {
+  filter: none;
+  text-shadow: none;
 }
 
 .image-container.two-up {
