@@ -18,9 +18,15 @@
 .nav,
 .grid,
 .card,
+.emptyCell,
 .mediaBox,
 .imageFrame,
 .cardRingOverlay,
+.mobileCarouselWrap,
+.mobileCarousel,
+.mobileSlide,
+.mobileCard,
+.mobileDots,
 .footer {
   filter: none;
   text-shadow: none;
@@ -115,7 +121,8 @@
 }
 
 .card:hover .cardRingOverlay,
-.card:focus-visible .cardRingOverlay {
+.card:focus-visible .cardRingOverlay,
+.mobileCard[data-focused="true"] .cardRingOverlay {
   opacity: 1;
   transform: scale(1);
 }
@@ -263,7 +270,8 @@
 }
 
 .card:hover .itemHold,
-.card:focus-visible .itemHold {
+.card:focus-visible .itemHold,
+.mobileCard[data-focused="true"] .itemHold {
   opacity: 0.92;
   transform: scale(1.68);
 }
@@ -276,6 +284,12 @@
   overflow: hidden;
   background: transparent;
   transition: transform 0.28s ease;
+}
+
+.card:hover .imageFrame,
+.card:focus-visible .imageFrame,
+.mobileCard[data-focused="true"] .imageFrame {
+  transform: scale(1.18);
 }
 
 .card:hover .imageFrame,
@@ -302,6 +316,11 @@
 .card:hover .hoverImg,
 .card:focus-visible .hoverImg {
   opacity: 1;
+}
+
+/* Mobile vertical snap carousel (hidden on desktop) */
+.mobileCarouselWrap {
+  display: none;
 }
 
 .footer {
@@ -343,13 +362,94 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
+  .page {
+    height: 100dvh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .grid {
-    gap: 18px 10px;
-    padding: 12px 14px 44px;
+    display: none;
+  }
+
+  .mobileCarouselWrap {
+    position: relative;
+    z-index: 30;
+    flex: 1;
+    min-height: 0;
+    display: block;
+  }
+
+  .mobileCarousel {
+    height: 100%;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .mobileCarousel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobileSlide {
+    height: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 40px 16px 24px;
+  }
+
+  .mobileCard {
+    width: min(72vw, 340px);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    z-index: 1;
+  }
+
+  .mobileCard[data-focused="true"] {
+    z-index: 30;
   }
 
   .itemHold {
-    font-size: clamp(2.8px, 0.9vw, 5.5px);
+    font-size: clamp(5.5px, 1.55vw, 8.5px);
+  }
+
+  .mobileDots {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mobileDot {
+    width: 6px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, height 0.2s ease;
+  }
+
+  .mobileDotActive {
+    height: 28px;
+    background: #ffffff;
+    border-color: #ffffff;
+  }
+
+  .footer {
+    padding: 12px 20px 20px;
   }
 }

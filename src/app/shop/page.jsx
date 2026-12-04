@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { shopItems } from "@/config/shop";
 import AsciiAura from "@/components/AsciiAura";
@@ -19,6 +19,9 @@ const HOVER_COLORS = [
   { wash: "rgba(90, 185, 165, 0.20)", ascii: "#8ecdc0" },
 ];
 
+/**
+ * Pick distinct random hold indices from the 9-hold set for each item.
+ */
 function pickRandomHolds(count) {
   const pool = CLIMBING_HOLDS.map((_, i) => i);
   for (let i = pool.length - 1; i > 0; i--) {
@@ -26,6 +29,28 @@ function pickRandomHolds(count) {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return Array.from({ length: count }, (_, i) => pool[i % pool.length]);
+}
+
+function ItemRing({ pathId, ringText }) {
+  return (
+    <div className={styles.cardRingOverlay} aria-hidden="true">
+      <svg className={styles.cardRingSvg} viewBox="0 0 240 240">
+        <defs>
+          <path
+            id={pathId}
+            d="M 120, 120 m -88, 0 a 88,88 0 1,1 176,0 a 88,88 0 1,1 -176,0"
+          />
+        </defs>
+        <circle cx="120" cy="120" r="112" className={styles.outerRing} />
+        <circle cx="120" cy="120" r="80" className={styles.innerRing} />
+        <text className={styles.ringText}>
+          <textPath href={`#${pathId}`} startOffset="25%" textAnchor="middle">
+            {ringText}
+          </textPath>
+        </text>
+      </svg>
+    </div>
+  );
 }
 
 export default function ShopPage() {
@@ -58,6 +83,10 @@ export default function ShopPage() {
   const [hoveredId, setHoveredId] = useState(null);
   const [lastHoveredId, setLastHoveredId] = useState(() => items[0]?.id || null);
   const [auraOrigin, setAuraOrigin] = useState({ x: "50vw", y: "50vh" });
+  const [isMobile, setIsMobile] = useState(false);
+  const [focusedId, setFocusedId] = useState(() => items[0]?.id || null);
+  const carouselRef = useRef(null);
+  const slideRefs = useRef([]);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -65,6 +94,51 @@ export default function ShopPage() {
     });
     return () => cancelAnimationFrame(rafId);
   }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const rafId = requestAnimationFrame(() => {
+      setIsMobile(mq.matches);
+    });
+    const handleChange = (e) => {
+      setIsMobile(e.matches);
+      if (!e.matches) {
+        setHoveredId(null);
+      }
+    };
+    mq.addEventListener("change", handleChange);
+    return () => {
+      cancelAnimationFrame(rafId);
+      mq.removeEventListener("change", handleChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isMobile || !carouselRef.current) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+            const id = entry.target.getAttribute("data-item-id");
+            if (id) {
+              setFocusedId(id);
+            }
+          }
+        }
+      },
+      {
+        root: carouselRef.current,
+        threshold: 0.55,
+      }
+    );
+
+    slideRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [isMobile, items.length]);
 
   // Place up to 3 shirts on the 3x3 diagonal (top-left: 0, center: 4, bottom-right: 8)
   const gridSlots = useMemo(() => {
@@ -83,10 +157,14 @@ export default function ShopPage() {
     return slots;
   }, [items]);
 
+  const activeEffectId = isMobile ? focusedId : hoveredId;
+  const displayEffectId = isMobile ? focusedId : lastHoveredId;
   const activeItem =
-    items.find((item) => item.id === (hoveredId || lastHoveredId)) || items[0];
+    items.find((item) => item.id === (activeEffectId || displayEffectId)) ||
+    items[0];
 
   const handleEnter = (id, event) => {
+    if (isMobile) return;
     const mediaBox = event.currentTarget.querySelector("[data-media-box]");
     if (mediaBox) {
       const rect = mediaBox.getBoundingClientRect();
@@ -100,7 +178,15 @@ export default function ShopPage() {
   };
 
   const handleLeave = (id) => {
+    if (isMobile) return;
     setHoveredId((prev) => (prev === id ? null : prev));
+  };
+
+  const scrollToSlide = (idx) => {
+    const el = slideRefs.current[idx];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   };
 
   return (
@@ -116,22 +202,22 @@ export default function ShopPage() {
         resolution={0.22}
       />
 
-      {/* Full-viewport softened color wash + expanding ASCII-filtered animated climber */}
+      {/* Full-viewport softened color wash + expanding ASCII aura */}
       {activeItem && (
         <div
           className={styles.viewportOverlay}
-          data-visible={hoveredId !== null}
+          data-visible={activeEffectId !== null}
           style={{
             "--hover-color": activeItem.hoverColor,
-            "--aura-x": auraOrigin.x,
-            "--aura-y": auraOrigin.y,
+            "--aura-x": isMobile ? "50vw" : auraOrigin.x,
+            "--aura-y": isMobile ? "50vh" : auraOrigin.y,
           }}
           aria-hidden="true"
         >
           <div className={styles.viewportColorWash} />
-          <div key={lastHoveredId} className={styles.viewportAuraAnchor}>
+          <div key={displayEffectId} className={styles.viewportAuraAnchor}>
             <AsciiAura
-              active={hoveredId !== null}
+              active={activeEffectId !== null}
               cols={64}
               rows={40}
               seed={activeItem.seed}
@@ -153,6 +239,7 @@ export default function ShopPage() {
         </nav>
       </header>
 
+      {/* Desktop / Tablet 3x3 hold grid */}
       <main className={styles.grid}>
         {gridSlots.map((item, slotIdx) => {
           const holdAscii = CLIMBING_HOLDS[holdIndices[slotIdx] ?? slotIdx];
@@ -170,7 +257,6 @@ export default function ShopPage() {
           }
 
           const isHovered = hoveredId === item.id;
-          const pathId = `ring-path-${item.id}`;
 
           return (
             <Link
@@ -206,43 +292,81 @@ export default function ShopPage() {
                   />
                 </div>
 
-                {/* Rotating circular item-name ring centered over the hovered image */}
-                <div className={styles.cardRingOverlay} aria-hidden="true">
-                  <svg className={styles.cardRingSvg} viewBox="0 0 240 240">
-                    <defs>
-                      <path
-                        id={pathId}
-                        d="M 120, 120 m -88, 0 a 88,88 0 1,1 176,0 a 88,88 0 1,1 -176,0"
-                      />
-                    </defs>
-                    <circle
-                      cx="120"
-                      cy="120"
-                      r="112"
-                      className={styles.outerRing}
-                    />
-                    <circle
-                      cx="120"
-                      cy="120"
-                      r="80"
-                      className={styles.innerRing}
-                    />
-                    <text className={styles.ringText}>
-                      <textPath
-                        href={`#${pathId}`}
-                        startOffset="25%"
-                        textAnchor="middle"
-                      >
-                        {item.ringText}
-                      </textPath>
-                    </text>
-                  </svg>
-                </div>
+                <ItemRing
+                  pathId={`ring-path-${item.id}`}
+                  ringText={item.ringText}
+                />
               </div>
             </Link>
           );
         })}
       </main>
+
+      {/* Mobile vertical snap carousel (one item in focus at a time) */}
+      <section className={styles.mobileCarouselWrap} aria-label="Shop items">
+        <div ref={carouselRef} className={styles.mobileCarousel}>
+          {items.map((item, idx) => {
+            const isFocused = focusedId === item.id;
+            const holdAscii =
+              CLIMBING_HOLDS[holdIndices[idx] ?? idx % CLIMBING_HOLDS.length];
+
+            return (
+              <div
+                key={`mobile-${item.id}`}
+                ref={(el) => {
+                  slideRefs.current[idx] = el;
+                }}
+                data-item-id={item.id}
+                className={styles.mobileSlide}
+              >
+                <Link
+                  href={`/shop/${item.slug}`}
+                  className={styles.mobileCard}
+                  aria-label={`${item.title} ${item.price}`}
+                  data-focused={isFocused}
+                >
+                  <div className={styles.mediaBox}>
+                    <pre
+                      className={styles.itemHold}
+                      style={isFocused ? { color: item.blobColor } : undefined}
+                      aria-hidden="true"
+                    >
+                      {holdAscii}
+                    </pre>
+
+                    <div className={styles.imageFrame}>
+                      <img
+                        src={item.primaryImg.src}
+                        alt={item.primaryImg.alt || item.title}
+                        className={styles.primaryImg}
+                      />
+                    </div>
+
+                    <ItemRing
+                      pathId={`mobile-ring-path-${item.id}`}
+                      ringText={item.ringText}
+                    />
+                  </div>
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className={styles.mobileDots} aria-label="Item indicator">
+          {items.map((item, idx) => (
+            <button
+              key={`dot-${item.id}`}
+              type="button"
+              onClick={() => scrollToSlide(idx)}
+              className={`${styles.mobileDot} ${
+                focusedId === item.id ? styles.mobileDotActive : ""
+              }`}
+              aria-label={`Focus ${item.title}`}
+            />
+          ))}
+        </div>
+      </section>
 
       <footer className={styles.footer}>
         <Link href="/">&lt;- HOME</Link>
