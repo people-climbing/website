@@ -10,9 +10,10 @@ export const shopItems = [
     slug: "find-your-own-line",
     title: "find your own line",
     price: "$35",
+    available: false,
     description:
       "goblin, goblin, goblin, goblin, goblin, goblin, goblin",
-    sizingInfo: "printed on an la apparel 1801",
+    sizingInfo: "printed on an la apparel 1801 tee",
     images: [
       {
         href: "/shirts/find-your-own-line-front.png",
@@ -48,6 +49,7 @@ export const shopItems = [
     slug: "ppl-viz",
     title: "ppl viz",
     price: "$35",
+    available: false,
     description: "internet connection",
     sizingInfo: "printed on a comfort colors 1717 heavyweight tee",
     images: [
@@ -85,6 +87,7 @@ export const shopItems = [
     slug: "grade-inflation",
     title: "grade inflation",
     price: "$35",
+    available: false,
     description: "the bigger the number, the bigger the ego",
     sizingInfo: "printed on a gildan hammer tee",
     images: [

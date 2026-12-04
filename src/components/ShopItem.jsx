@@ -34,7 +34,10 @@ export default function ShopItem({ item, backHref = "/shop", backLabel = "← sh
     };
   }, []);
 
+  const isAvailable = item.available !== false;
+
   const checkout = async () => {
+    if (!isAvailable) return;
     const priceId = size ? item.priceMap?.[size] : null;
     if (!priceId || Number.isNaN(quantity) || !stripePromise) return;
     const stripe = await stripePromise;
@@ -118,8 +121,8 @@ export default function ShopItem({ item, backHref = "/shop", backLabel = "← sh
           max="10"
           onChange={(e) => setQuantity(e.target.valueAsNumber)}
         />
-        <button type="button" onClick={checkout}>
-          checkout
+        <button type="button" onClick={checkout} disabled={!isAvailable}>
+          {isAvailable ? "checkout" : "unavailable"}
         </button>
 
         {backHref && (

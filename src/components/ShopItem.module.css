@@ -128,9 +128,16 @@
   transition: all 0.2s ease;
 }
 
-.info-container button:hover {
+.info-container button:hover:not(:disabled) {
   background: white;
   color: black;
+}
+
+.info-container button:disabled {
+  border-color: rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: not-allowed;
 }
 
 .size-options {
