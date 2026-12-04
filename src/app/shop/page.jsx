@@ -114,30 +114,49 @@ export default function ShopPage() {
   }, []);
 
   useEffect(() => {
-    if (!isMobile || !carouselRef.current) return;
+    const container = carouselRef.current;
+    if (!isMobile || !container) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
-            const id = entry.target.getAttribute("data-item-id");
-            if (id) {
-              setFocusedId(id);
-            }
-          }
+    let rafId = null;
+    const updateFocusedFromCenter = () => {
+      rafId = null;
+      const containerRect = container.getBoundingClientRect();
+      const centerY = containerRect.top + containerRect.height / 2;
+
+      let closestId = null;
+      let closestDist = Infinity;
+
+      for (const el of slideRefs.current) {
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const elCenterY = rect.top + rect.height / 2;
+        const dist = Math.abs(elCenterY - centerY);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestId = el.getAttribute("data-item-id");
         }
-      },
-      {
-        root: carouselRef.current,
-        threshold: 0.55,
       }
-    );
 
-    slideRefs.current.forEach((el) => {
-      if (el) observer.observe(el);
-    });
+      if (closestId) {
+        setFocusedId(closestId);
+      }
+    };
 
-    return () => observer.disconnect();
+    const handleScroll = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(updateFocusedFromCenter);
+      }
+    };
+
+    handleScroll();
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleScroll);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      container.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+    };
   }, [isMobile, items.length]);
 
   // Place up to 3 shirts on the 3x3 diagonal (top-left: 0, center: 4, bottom-right: 8)
@@ -180,13 +199,6 @@ export default function ShopPage() {
   const handleLeave = (id) => {
     if (isMobile) return;
     setHoveredId((prev) => (prev === id ? null : prev));
-  };
-
-  const scrollToSlide = (idx) => {
-    const el = slideRefs.current[idx];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
   };
 
   return (
@@ -340,6 +352,11 @@ export default function ShopPage() {
                         alt={item.primaryImg.alt || item.title}
                         className={styles.primaryImg}
                       />
+                      <img
+                        src={item.hoverImg.src}
+                        alt={item.hoverImg.alt || `${item.title} back view`}
+                        className={styles.hoverImg}
+                      />
                     </div>
 
                     <ItemRing
@@ -351,20 +368,6 @@ export default function ShopPage() {
               </div>
             );
           })}
-        </div>
-
-        <div className={styles.mobileDots} aria-label="Item indicator">
-          {items.map((item, idx) => (
-            <button
-              key={`dot-${item.id}`}
-              type="button"
-              onClick={() => scrollToSlide(idx)}
-              className={`${styles.mobileDot} ${
-                focusedId === item.id ? styles.mobileDotActive : ""
-              }`}
-              aria-label={`Focus ${item.title}`}
-            />
-          ))}
         </div>
       </section>
 
