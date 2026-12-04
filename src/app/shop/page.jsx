@@ -53,7 +53,7 @@ export default function ShopPage() {
   );
 
   const [holdIndices, setHoldIndices] = useState(() =>
-    items.map((_, idx) => idx % CLIMBING_HOLDS.length)
+    CLIMBING_HOLDS.map((_, idx) => idx)
   );
   const [hoveredId, setHoveredId] = useState(null);
   const [lastHoveredId, setLastHoveredId] = useState(() => items[0]?.id || null);
@@ -61,10 +61,27 @@ export default function ShopPage() {
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
-      setHoldIndices(pickRandomHolds(items.length));
+      setHoldIndices(pickRandomHolds(CLIMBING_HOLDS.length));
     });
     return () => cancelAnimationFrame(rafId);
-  }, [items.length]);
+  }, []);
+
+  // Place up to 3 shirts on the 3x3 diagonal (top-left: 0, center: 4, bottom-right: 8)
+  const gridSlots = useMemo(() => {
+    const total = CLIMBING_HOLDS.length;
+    const slots = new Array(total).fill(null);
+    const diagonalSlots = items.length === 2 ? [0, 8] : [0, 4, 8];
+
+    items.forEach((item, idx) => {
+      if (idx < diagonalSlots.length) {
+        slots[diagonalSlots[idx]] = item;
+      } else {
+        const nextOpen = slots.findIndex((s) => s === null);
+        if (nextOpen !== -1) slots[nextOpen] = item;
+      }
+    });
+    return slots;
+  }, [items]);
 
   const activeItem =
     items.find((item) => item.id === (hoveredId || lastHoveredId)) || items[0];
@@ -137,10 +154,23 @@ export default function ShopPage() {
       </header>
 
       <main className={styles.grid}>
-        {items.map((item, idx) => {
+        {gridSlots.map((item, slotIdx) => {
+          const holdAscii = CLIMBING_HOLDS[holdIndices[slotIdx] ?? slotIdx];
+
+          if (!item) {
+            return (
+              <div key={`hold-${slotIdx}`} className={styles.emptyCell}>
+                <div className={styles.mediaBox}>
+                  <pre className={styles.itemHold} aria-hidden="true">
+                    {holdAscii}
+                  </pre>
+                </div>
+              </div>
+            );
+          }
+
           const isHovered = hoveredId === item.id;
           const pathId = `ring-path-${item.id}`;
-          const holdAscii = CLIMBING_HOLDS[holdIndices[idx] ?? 0];
 
           return (
             <Link
