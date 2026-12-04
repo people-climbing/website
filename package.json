@@ -5,26 +5,26 @@
   "scripts": {
     "dev": "next dev -p 1337",
     "build": "next build",
-    "lint": "next lint"
+    "lint": "eslint ."
   },
   "dependencies": {
-    "@react-three/drei": "^9.92.3",
-    "@react-three/fiber": "^8.15.12",
-    "@react-three/postprocessing": "^2.15.12",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
     "@stripe/stripe-js": "^4.4.0",
-    "@types/three": "^0.159.0",
+    "@types/three": "~0.182.0",
     "gray-matter": "^4.0.3",
     "marked": "^17.0.1",
-    "next": "^14.2.11",
+    "next": "^16.5.0",
     "photoswipe": "^5.4.4",
-    "react": "^18",
-    "react-dom": "^18",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "stripe": "^16.11.0",
-    "three": "^0.159.0"
+    "three": "~0.182.0"
   },
   "devDependencies": {
-    "eslint": "^8",
-    "eslint-config-next": "14.0.4",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.5.0",
     "prettier": "3.3.3"
   }
 }

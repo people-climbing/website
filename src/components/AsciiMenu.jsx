@@ -1,14 +1,15 @@
 "use client";
 
 import { useRef, useState, useMemo, useEffect } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { Text3D, Center } from "@react-three/drei";
 import { useRouter } from "next/navigation";
 
 const menuOptions = [
-  { label: "about", route: "/about" },
+  // { label: "about", route: "/about" },
   { label: "videos", route: "/videos" },
-  { label: "blog", route: "/blog" },
+  // { label: "blog", route: "/blog" },
+  { label: "shop", route: "/shop" },
 ];
 
 export default function AsciiMenu() {
@@ -95,6 +96,7 @@ function BouncingText({ text, position }) {
           key={index}
           font="/emotion-engine.json"
           height={1}
+          curveSegments={4}
           position={[index - (letters.length * 1.2) / 2, 0, 0]}
         >
           {letter}
@@ -108,15 +110,17 @@ function BouncingText({ text, position }) {
 function MenuItem({ label, position, isHovered, onHover, onUnhover, onClick }) {
   const meshRef = useRef();
 
+  useEffect(() => {
+    if (!isHovered && meshRef.current) {
+      meshRef.current.rotation.y = 0;
+      meshRef.current.position.z = 0;
+    }
+  }, [isHovered]);
+
   useFrame(({ clock }) => {
-    if (meshRef.current) {
-      if (isHovered) {
-        meshRef.current.rotation.y = Math.sin(clock.getElapsedTime() * 3) * 0.1;
-        meshRef.current.position.z = Math.sin(clock.getElapsedTime() * 2) * 0.2;
-      } else {
-        meshRef.current.rotation.y = 0;
-        meshRef.current.position.z = 0;
-      }
+    if (meshRef.current && isHovered) {
+      meshRef.current.rotation.y = Math.sin(clock.getElapsedTime() * 3) * 0.1;
+      meshRef.current.position.z = Math.sin(clock.getElapsedTime() * 2) * 0.2;
     }
   });
 
@@ -137,6 +141,7 @@ function MenuItem({ label, position, isHovered, onHover, onUnhover, onClick }) {
         <Text3D
           font="/emotion-engine.json"
           height={1}
+          curveSegments={4}
           onPointerOver={(e) => {
             e.stopPropagation();
             onHover();

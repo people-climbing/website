@@ -1,3 +1,11 @@
+.container {
+  padding: 0 20px 40px;
+}
+
+.container > div {
+  width: 100%;
+}
+
 @media screen and (min-width: 1080px) {
   .container {
     display: flex;
@@ -6,10 +14,10 @@
     gap: 40px;
     padding: 0 40px;
   }
-}
 
-.container > div {
-  width: 50%;
+  .container > div {
+    width: 50%;
+  }
 }
 
 .option {
@@ -41,6 +49,10 @@
   gap: 16px;
 }
 
+.image-container.two-up {
+  grid-template-columns: 1fr;
+}
+
 .image-container > a:first-child {
   grid-column: 1 / -1;
   margin-bottom: 8px;
@@ -50,21 +62,28 @@
   display: block;
 }
 
-.image-container > a:first-child > img {
+.image-container > a:first-child > img,
+.image-container.two-up > a > img {
   max-width: 90%;
   height: auto;
 }
 
-.image-container > a:not(:first-child) > img {
+.image-container:not(.two-up) > a:not(:first-child) > img {
   width: 100%;
   height: 200px;
   object-fit: cover;
 }
 
 .info-container {
-  margin: 50px;
+  margin: 50px 0;
   display: flex;
   flex-direction: column;
+}
+
+@media screen and (min-width: 1080px) {
+  .info-container {
+    margin: 50px;
+  }
 }
 
 .info-container h1 {
@@ -112,4 +131,20 @@
   flex-direction: row;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.nav {
+  margin-top: 32px;
+}
+
+.backLink {
+  font-size: 1.5rem;
+  color: #fff;
+  text-decoration: none;
+  opacity: 0.8;
+  transition: opacity 0.2s ease;
+}
+
+.backLink:hover {
+  opacity: 1;
 }

@@ -1,0 +1,318 @@
+.page {
+  min-height: 100vh;
+  background: #000000;
+  color: #ffffff;
+  font-family: var(--font-emotion-engine), sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  position: relative;
+  z-index: 1;
+}
+
+.page * {
+  filter: none;
+  text-shadow: none;
+}
+
+.backgroundCanvas {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+/* Full-viewport hover overlay behind hovered image (z-index 20 < hovered card 30) */
+.viewportOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.viewportOverlay[data-visible="true"] {
+  opacity: 1;
+}
+
+.viewportColorWash {
+  position: absolute;
+  inset: 0;
+  background: var(--hover-color, rgba(215, 90, 80, 0.22));
+  mix-blend-mode: screen;
+}
+
+.viewportAuraAnchor {
+  position: absolute;
+  left: var(--aura-x, 50vw);
+  top: var(--aura-y, 50vh);
+  width: 140vmax;
+  height: 140vmax;
+  transform: translate(-50%, -50%) scale(0.12);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.viewportOverlay[data-visible="true"] .viewportAuraAnchor {
+  animation: expandAura 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes expandAura {
+  from {
+    transform: translate(-50%, -50%) scale(0.12);
+    opacity: 0.15;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+.viewportAura {
+  font-size: clamp(12px, 1.55vmax, 22px);
+  line-height: 1.35;
+  letter-spacing: 0.42em;
+  opacity: 0.38;
+  mix-blend-mode: screen;
+}
+
+.viewportClimber {
+  font-size: clamp(10px, 1.35vmax, 20px);
+  line-height: 1.05;
+  letter-spacing: 0.14em;
+  opacity: 0.62;
+  mix-blend-mode: screen;
+}
+
+.cardRingOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.45);
+  transition: opacity 0.22s ease, transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card:hover .cardRingOverlay,
+.card:focus-visible .cardRingOverlay {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.cardRingSvg {
+  width: 96%;
+  height: 96%;
+  animation: spinRing 15s linear infinite;
+  transform-origin: center;
+}
+
+.outerRing {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.88);
+  stroke-width: 0.85;
+  stroke-dasharray: 4 4;
+}
+
+.innerRing {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.5);
+  stroke-width: 0.75;
+}
+
+.ringText {
+  fill: #ffffff;
+  font-family: var(--font-emotion-engine), sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.65);
+  stroke-width: 2.5px;
+}
+
+@keyframes spinRing {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 36px;
+}
+
+.brand {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  font-size: 15px;
+}
+
+.nav a {
+  color: #9e9e9e;
+  transition: color 0.15s ease;
+}
+
+.nav a:hover {
+  color: #ffffff;
+}
+
+/* Clean Cav Empt-style open multi-column item grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 310px));
+  justify-content: center;
+  gap: 40px 32px;
+  padding: 24px 36px 72px;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  position: relative;
+  z-index: 1;
+}
+
+.card[data-hovered="true"] {
+  z-index: 30;
+}
+
+.mediaBox {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  overflow: visible;
+}
+
+.itemHold {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: clamp(6px, 0.72vw, 8.5px);
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+  color: rgba(255, 255, 255, 0.44);
+  transform: scale(1.55);
+  transform-origin: center;
+  transition: color 0.22s ease, opacity 0.22s ease,
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card:hover .itemHold,
+.card:focus-visible .itemHold {
+  opacity: 0.92;
+  transform: scale(1.68);
+}
+
+.imageFrame {
+  position: relative;
+  z-index: 1;
+  width: 86%;
+  height: 86%;
+  overflow: hidden;
+  background: transparent;
+  transition: transform 0.28s ease;
+}
+
+.card:hover .imageFrame,
+.card:focus-visible .imageFrame {
+  transform: scale(1.3);
+}
+
+.primaryImg,
+.hoverImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  transition: opacity 0.18s ease;
+}
+
+.hoverImg {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  z-index: 1;
+}
+
+.card:hover .hoverImg,
+.card:focus-visible .hoverImg {
+  opacity: 1;
+}
+
+.footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  padding: 0 36px 40px;
+  font-size: 15px;
+}
+
+.footer a {
+  color: #8f8f8f;
+  transition: color 0.15s ease;
+}
+
+.footer a:hover {
+  color: #ffffff;
+}
+
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 18px;
+    padding: 0 20px 56px;
+  }
+
+  .header {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 540px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

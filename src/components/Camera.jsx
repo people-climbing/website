@@ -10,13 +10,9 @@ export default function Camera({
   const cameraRef = useRef(null);
 
   useFrame((state) => {
+    if (!mouseDistort) return;
     const cam = cameraRef.current;
     if (!cam) return;
-
-    if (!mouseDistort) {
-      cam.lookAt(0, 0, 0);
-      return;
-    }
 
     const pointerX = state.pointer.x;
     const pointerY = state.pointer.y;
