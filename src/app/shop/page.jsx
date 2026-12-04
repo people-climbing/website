@@ -334,8 +334,27 @@ export default function ShopPage() {
                 <Link
                   href={`/shop/${item.slug}`}
                   className={styles.mobileCard}
-                  aria-label={`${item.title} ${item.price}`}
+                  aria-label={
+                    isFocused
+                      ? `${item.title} ${item.price}`
+                      : `Focus ${item.title}`
+                  }
                   data-focused={isFocused}
+                  onClick={(e) => {
+                    if (isFocused) return;
+                    e.preventDefault();
+                    const container = carouselRef.current;
+                    const slideEl = slideRefs.current[idx];
+                    if (container && slideEl) {
+                      const containerRect = container.getBoundingClientRect();
+                      const elRect = slideEl.getBoundingClientRect();
+                      const targetTop =
+                        container.scrollTop +
+                        (elRect.top + elRect.height / 2) -
+                        (containerRect.top + containerRect.height / 2);
+                      container.scrollTo({ top: targetTop, behavior: "smooth" });
+                    }
+                  }}
                 >
                   <div className={styles.mediaBox}>
                     <pre
