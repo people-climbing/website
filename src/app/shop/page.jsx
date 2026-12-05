@@ -8,6 +8,8 @@ import StarryBackground from "@/components/StarryBackground";
 import { CLIMBING_HOLDS } from "./climberAscii";
 import styles from "./page.module.css";
 
+const GRID_SLOT_COUNT = 8;
+
 const HOVER_COLORS = [
   { wash: "rgba(215, 90, 80, 0.22)", ascii: "#d9928b" },
   { wash: "rgba(85, 175, 200, 0.22)", ascii: "#8ec5d6" },
@@ -78,7 +80,7 @@ export default function ShopPage() {
   );
 
   const [holdIndices, setHoldIndices] = useState(() =>
-    CLIMBING_HOLDS.map((_, idx) => idx)
+    Array.from({ length: GRID_SLOT_COUNT }, (_, idx) => idx)
   );
   const [hoveredId, setHoveredId] = useState(null);
   const [lastHoveredId, setLastHoveredId] = useState(() => items[0]?.id || null);
@@ -90,7 +92,7 @@ export default function ShopPage() {
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
-      setHoldIndices(pickRandomHolds(CLIMBING_HOLDS.length));
+      setHoldIndices(pickRandomHolds(GRID_SLOT_COUNT));
     });
     return () => cancelAnimationFrame(rafId);
   }, []);
@@ -159,15 +161,14 @@ export default function ShopPage() {
     };
   }, [isMobile, items.length]);
 
-  // Place up to 3 shirts on the 3x3 diagonal (top-left: 0, center: 4, bottom-right: 8)
+  // Place shirts on the 4x2 grid (row 0 col 0: 0, row 1 col 1: 5, row 0 col 2: 2)
   const gridSlots = useMemo(() => {
-    const total = CLIMBING_HOLDS.length;
-    const slots = new Array(total).fill(null);
-    const diagonalSlots = items.length === 2 ? [0, 8] : [0, 4, 8];
+    const slots = new Array(GRID_SLOT_COUNT).fill(null);
+    const featuredSlots = items.length === 2 ? [0, 5] : [0, 5, 2];
 
     items.forEach((item, idx) => {
-      if (idx < diagonalSlots.length) {
-        slots[diagonalSlots[idx]] = item;
+      if (idx < featuredSlots.length) {
+        slots[featuredSlots[idx]] = item;
       } else {
         const nextOpen = slots.findIndex((s) => s === null);
         if (nextOpen !== -1) slots[nextOpen] = item;
@@ -251,7 +252,7 @@ export default function ShopPage() {
         </nav>
       </header>
 
-      {/* Desktop / Tablet 3x3 hold grid */}
+      {/* Desktop / Tablet 4x2 hold grid */}
       <main className={styles.grid}>
         {gridSlots.map((item, slotIdx) => {
           const holdAscii = CLIMBING_HOLDS[holdIndices[slotIdx] ?? slotIdx];

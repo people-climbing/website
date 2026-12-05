@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, Suspense, useMemo } from "react";
+import { useEffect, useState, Suspense, useMemo, useCallback } from "react";
 import { Canvas } from "@react-three/fiber";
 import { useProgress, KeyboardControls, Stars } from "@react-three/drei";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
@@ -14,11 +14,21 @@ import styles from "./page.module.css";
 export default function VideoPage() {
   const [time, setTime] = useState("");
   const [selected, setSelected] = useState(null);
+  const [keyboardCameraTarget, setKeyboardCameraTarget] = useState(null);
   const [showOverlay, toggleOverlay] = useState(false);
   const [hash, setHash] = useState(null);
   const { progress } = useProgress();
 
   const GRID_SIZE = 3;
+
+  const getCameraTargetForIndex = (index) => {
+    const row = Math.floor(index / GRID_SIZE);
+    const col = index % GRID_SIZE;
+    return {
+      x: (col - 1) * 0.7,
+      y: (1 - row) * 0.65,
+    };
+  };
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -32,6 +42,25 @@ export default function VideoPage() {
     document.body.style.cursor = selected !== null ? "pointer" : "auto";
   }, [selected]);
 
+  // Return camera sway control to the mouse when the pointer actually moves
+  useEffect(() => {
+    if (!keyboardCameraTarget) return;
+    let startX = null;
+    let startY = null;
+    const handlePointerMove = (e) => {
+      if (startX === null) {
+        startX = e.clientX;
+        startY = e.clientY;
+        return;
+      }
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 4) {
+        setKeyboardCameraTarget(null);
+      }
+    };
+    window.addEventListener("pointermove", handlePointerMove);
+    return () => window.removeEventListener("pointermove", handlePointerMove);
+  }, [keyboardCameraTarget]);
+
   const map = useMemo(() => [
     { name: "up", keys: ["ArrowUp", "w", "W"] },
     { name: "down", keys: ["ArrowDown", "s", "S"] },
@@ -41,8 +70,10 @@ export default function VideoPage() {
   ], []);
 
   const handleKeyboardSelection = (direction) => {
+    if (showOverlay) return;
     if (selected === null) {
       setSelected(0);
+      setKeyboardCameraTarget(getCameraTargetForIndex(0));
       return;
     }
     const row = Math.floor(selected / GRID_SIZE);
@@ -59,14 +90,28 @@ export default function VideoPage() {
     const newIndex = newRow * GRID_SIZE + newCol;
     if (newIndex < modelsConfig.length) {
       setSelected(newIndex);
+      setKeyboardCameraTarget(getCameraTargetForIndex(newIndex));
     }
   };
 
-  const handleOverlayClose = () => {
+  const handleOverlayClose = useCallback(() => {
     toggleOverlay(false);
     setHash(null);
     setSelected(null);
-  };
+    setKeyboardCameraTarget(null);
+  }, []);
+
+  // Allow closing the video overlay with Escape
+  useEffect(() => {
+    if (!showOverlay) return;
+    const handleEscape = (e) => {
+      if (e.key === "Escape") {
+        handleOverlayClose();
+      }
+    };
+    window.addEventListener("keydown", handleEscape, true);
+    return () => window.removeEventListener("keydown", handleEscape, true);
+  }, [showOverlay, handleOverlayClose]);
 
   return (
     <KeyboardControls map={map}>
@@ -98,7 +143,7 @@ export default function VideoPage() {
             <Suspense fallback={null}>
               <color attach="background" args={["#000000"]} />
               
-              <Camera mouseDistort />
+              <Camera mouseDistort targetPointer={keyboardCameraTarget} />
               <Stars
                 radius={300}
                 depth={60}
@@ -152,7 +197,7 @@ export default function VideoPage() {
               <KeyboardHandler 
                 onMove={handleKeyboardSelection} 
                 onSelect={() => {
-                  if (selected !== null) {
+                  if (!showOverlay && selected !== null) {
                     setHash(modelsConfig[selected].hash);
                     toggleOverlay(true);
                   }

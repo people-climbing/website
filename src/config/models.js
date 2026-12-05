@@ -60,6 +60,7 @@ const models = [
     name: "fujifilm",
     relativeScale: 200,
     relativeOffsetY: 50,
+    relativeRotationY: Math.PI / 2,
     text: "mic check",
     hash: "ozjNi3y2E8A",
     row: 2,
