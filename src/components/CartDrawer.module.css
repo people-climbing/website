@@ -1,0 +1,223 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  justify-content: flex-end;
+  filter: none;
+  text-shadow: none;
+}
+
+.drawer {
+  width: min(100vw, 420px);
+  height: 100dvh;
+  background: #050505;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  color: #ffffff;
+  filter: none;
+  text-shadow: none;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.heading {
+  font-size: 1.15rem;
+  font-weight: 400;
+}
+
+.closeBtn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  padding: 6px 12px;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.closeBtn:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  opacity: 0.8;
+}
+
+.shopLink {
+  border: 1px solid #ffffff;
+  padding: 10px 20px;
+}
+
+.list {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 0;
+}
+
+.row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.thumbWrap {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: none;
+}
+
+.thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rowTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.itemTitle {
+  font-size: 0.98rem;
+}
+
+.linePrice {
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.sizeLabel {
+  font-size: 0.85rem;
+  opacity: 0.72;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.qtyBox {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.qtyBox button {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  width: 28px;
+  height: 28px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.qtyBox button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.qtyBox span {
+  min-width: 26px;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.removeBtn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.removeBtn:hover {
+  color: #ffffff;
+}
+
+.footer {
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subtotalRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.05rem;
+}
+
+.note {
+  font-size: 0.82rem;
+  opacity: 0.65;
+}
+
+.error {
+  font-size: 0.85rem;
+  color: #ff8e8e;
+  line-height: 1.4;
+}
+
+.checkoutBtn {
+  margin-top: 4px;
+  padding: 12px 24px;
+  border: 2px solid #ffffff;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.checkoutBtn:hover:not(:disabled) {
+  background: #ffffff;
+  color: #000000;
+}
+
+.checkoutBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

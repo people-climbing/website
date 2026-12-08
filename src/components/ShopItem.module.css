@@ -147,16 +147,43 @@
   gap: 12px;
 }
 
-.nav {
-  margin-top: 32px;
+.sizeError {
+  color: #ff8e8e;
+  font-size: 0.9rem;
+  margin-bottom: 4px;
 }
 
-.backLink {
+.nav {
+  margin-top: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.backLink,
+.cartNavButton {
   font-size: 1.5rem;
   color: #fff;
   text-decoration: none;
   opacity: 0.8;
   transition: opacity 0.2s ease;
+}
+
+/* Override generic .info-container button styles on the nav cart link */
+.info-container .cartNavButton {
+  margin-top: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 1.5rem;
+}
+
+.info-container .cartNavButton:hover:not(:disabled) {
+  background: transparent;
+  color: #fff;
+  opacity: 1;
 }
 
 .backLink:hover {

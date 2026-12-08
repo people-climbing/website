@@ -1,0 +1,13 @@
+name = "ppl-checkout"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Comma-separated origins allowed to call POST /checkout and receive redirects.
+ALLOWED_ORIGINS = "https://pplclimb.ing,http://localhost:1337"
+
+# Add your Stripe secret key as a Wrangler secret before deploying (never commit it):
+#   npx wrangler secret put STRIPE_SECRET_KEY
+#
+# For local development (`npx wrangler dev`), copy .dev.vars.example to .dev.vars
+# and paste your sk_test_... key there.

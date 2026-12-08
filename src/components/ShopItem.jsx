@@ -2,23 +2,22 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { loadStripe } from "@stripe/stripe-js";
 import PhotoSwipeLightbox from "photoswipe/lightbox";
 import "photoswipe/style.css";
 
+import { useCart } from "@/context/CartContext";
 import styles from "./ShopItem.module.css";
-
-const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
-const stripePromise = stripeKey ? loadStripe(stripeKey) : null;
 
 const SIZES = ["small", "medium", "large", "xlarge"];
 
 /**
- * Interactive product detail view with PhotoSwipe gallery and Stripe checkout.
+ * Interactive product detail view with PhotoSwipe gallery and multi-item cart controls.
  */
 export default function ShopItem({ item, backHref = "/shop", backLabel = "← shop" }) {
+  const { itemCount, openCart, addItem } = useCart();
   const [size, setSize] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [sizeError, setSizeError] = useState(null);
 
   useEffect(() => {
     let lightbox = new PhotoSwipeLightbox({
@@ -36,25 +35,16 @@ export default function ShopItem({ item, backHref = "/shop", backLabel = "← sh
 
   const isAvailable = item.available !== false;
 
-  const checkout = async () => {
+  const handleAddToCart = () => {
     if (!isAvailable) return;
-    const priceId = size ? item.priceMap?.[size] : null;
-    if (!priceId || Number.isNaN(quantity) || !stripePromise) return;
-    const stripe = await stripePromise;
-    if (!stripe) return;
-
-    await stripe.redirectToCheckout({
-      lineItems: [
-        {
-          price: priceId,
-          quantity,
-        },
-      ],
-      mode: "payment",
-      shippingAddressCollection: { allowedCountries: ["US"] },
-      successUrl: `${window.location.origin}/thanks`,
-      cancelUrl: window.location.href,
-    });
+    if (!size) {
+      setSizeError("select a size first");
+      return;
+    }
+    const safeQty =
+      Number.isFinite(quantity) && quantity >= 1 ? Math.min(10, quantity) : 1;
+    setSizeError(null);
+    addItem({ slug: item.slug, size, quantity: safeQty });
   };
 
   const isTwoUp = item.images.length === 2;
@@ -101,7 +91,10 @@ export default function ShopItem({ item, backHref = "/shop", backLabel = "← sh
           {SIZES.map((sizeOption) => (
             <span
               key={sizeOption}
-              onClick={() => setSize(sizeOption)}
+              onClick={() => {
+                setSize(sizeOption);
+                setSizeError(null);
+              }}
               className={`${styles.option} ${
                 size === sizeOption ? styles.selected : ""
               }`}
@@ -116,22 +109,37 @@ export default function ShopItem({ item, backHref = "/shop", backLabel = "← sh
         <input
           type="number"
           inputMode="numeric"
-          defaultValue="1"
+          value={Number.isNaN(quantity) ? "" : quantity}
           min="1"
           max="10"
-          onChange={(e) => setQuantity(e.target.valueAsNumber)}
+          onChange={(e) => {
+            const val = e.target.valueAsNumber;
+            setQuantity(Number.isNaN(val) ? NaN : Math.max(1, Math.min(10, val)));
+          }}
         />
-        <button type="button" onClick={checkout} disabled={!isAvailable}>
-          {isAvailable ? "checkout" : "unavailable"}
+        {sizeError && (
+          <p className={styles.sizeError} role="alert">
+            {sizeError}
+          </p>
+        )}
+        <button type="button" onClick={handleAddToCart} disabled={!isAvailable}>
+          {isAvailable ? "add to cart" : "unavailable"}
         </button>
 
-        {backHref && (
-          <nav className={styles.nav}>
+        <nav className={styles.nav}>
+          {backHref && (
             <Link href={backHref} className={styles.backLink}>
               {backLabel}
             </Link>
-          </nav>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={openCart}
+            className={styles.cartNavButton}
+          >
+            cart ({itemCount})
+          </button>
+        </nav>
       </div>
     </div>
   );

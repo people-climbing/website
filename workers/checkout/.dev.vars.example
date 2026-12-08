@@ -1,0 +1,3 @@
+# Copy this file to .dev.vars inside workers/checkout/ for local `wrangler dev` testing.
+# Never commit .dev.vars or real sk_live_ / sk_test_ keys.
+STRIPE_SECRET_KEY=sk_test_replace_with_your_stripe_test_secret_key

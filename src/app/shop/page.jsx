@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { shopItems } from "@/config/shop";
+import { useCart } from "@/context/CartContext";
 import AsciiAura from "@/components/AsciiAura";
 import StarryBackground from "@/components/StarryBackground";
 import { CLIMBING_HOLDS } from "./climberAscii";
@@ -54,6 +55,7 @@ function ItemRing({ pathId, ringText }) {
 }
 
 export default function ShopPage() {
+  const { itemCount, openCart } = useCart();
   const items = useMemo(
     () =>
       shopItems.map((item, idx) => {
@@ -247,6 +249,13 @@ export default function ShopPage() {
         <nav className={styles.nav} aria-label="Primary">
           {/* <Link href="/about">ABOUT</Link> */}
           <Link href="/videos">VIDEOS</Link>
+          <button
+            type="button"
+            onClick={openCart}
+            className={styles.cartButton}
+          >
+            CART ({itemCount})
+          </button>
           {/* <Link href="/blog">BLOG</Link> */}
         </nav>
       </header>
