@@ -19,9 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: set up node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
       - name: build static files
         id: build
         env:
@@ -32,7 +32,7 @@ jobs:
           npm run build
       - name: upload artifacts
         id: deployment
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: out/
   deploy:
@@ -44,5 +44,5 @@ jobs:
     steps:
       - name: deploy to pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
