@@ -1,0 +1,16 @@
+{
+  "name": "ppl-checkout-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute ppl-shop --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute ppl-shop --remote --file=./schema.sql",
+    "db:stock:remote": "wrangler d1 execute ppl-shop --remote --command=\"SELECT sku, label, stock FROM inventory;\""
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,61 @@
+.logo {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  justify-items: start;
+  pointer-events: auto;
+  text-decoration: none;
+  cursor: pointer;
+  filter: none;
+  text-shadow: none;
+}
+
+.logo .art {
+  grid-area: 1 / 1;
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: 0.04em;
+  white-space: pre;
+  user-select: none;
+  color: #b4b4b4;
+  text-shadow:
+    0 0 8px rgba(255, 255, 255, 0.42),
+    0 0 18px rgba(255, 255, 255, 0.22);
+  filter: blur(0.35px);
+  -webkit-filter: blur(0.35px);
+  transition: color 0.15s ease, text-shadow 0.15s ease;
+}
+
+.logo .spotting {
+  visibility: hidden;
+}
+
+.logo:hover .rest,
+.logo:focus-visible .rest {
+  visibility: hidden;
+}
+
+.logo:hover .spotting,
+.logo:focus-visible .spotting {
+  visibility: visible;
+  color: #ffffff;
+  text-shadow:
+    0 0 10px rgba(255, 255, 255, 0.75),
+    0 0 22px rgba(255, 255, 255, 0.4);
+}
+
+.logo:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 4px;
+}
+
+@media (max-width: 850px) {
+  .logo .art {
+    font-size: 10.5px;
+    line-height: 1.05;
+  }
+}

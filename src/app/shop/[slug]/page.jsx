@@ -1,20 +1,31 @@
 import { notFound } from "next/navigation";
-import { shopItems, getShopItemBySlug } from "@/config/shop";
 import ShopItem from "@/components/ShopItem";
+import { getAllShopItems, getCatalogItemContext } from "@/lib/catalog";
 
-export function generateStaticParams() {
-  return shopItems.map((item) => ({
+export async function generateStaticParams() {
+  const items = await getAllShopItems();
+  return items.map((item) => ({
     slug: item.slug,
   }));
 }
 
 export default async function ShopItemPage({ params }) {
   const { slug } = await params;
-  const item = getShopItemBySlug(slug);
+  const context = await getCatalogItemContext(slug);
 
-  if (!item) {
+  if (!context) {
     notFound();
   }
 
-  return <ShopItem item={item} backHref="/shop" backLabel="← shop" />;
+  return (
+    <ShopItem
+      key={context.item.slug}
+      item={context.item}
+      itemIndex={context.index}
+      totalItems={context.totalItems}
+      palette={context.palette}
+      prevItem={context.prevItem}
+      nextItem={context.nextItem}
+    />
+  );
 }

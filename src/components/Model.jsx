@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useMemo, useState, useEffect } from "react";
+import { useRef, useMemo, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -97,6 +97,7 @@ export default function Model({
   const modelRef = useRef();
   const ringRef = useRef();
   const clickedRef = useRef(false);
+  const pointerDownRef = useRef(null);
   const spinAngleRef = useRef(0);
   const twistRef = useRef(0);
   const velYRef = useRef(0);
@@ -104,8 +105,6 @@ export default function Model({
   const danceCycleRef = useRef(0);
   const isHoveredRef = useRef(false);
   const isDancingRef = useRef(false);
-  const [isHovered, setIsHovered] = useState(false);
-  const [hitbox, setHitbox] = useState({ radius: 1.0, height: 2.0, x: 0, y: 0, z: 0 });
   const { scene } = useGLTF(`/models/${model.name}/scene.gltf`);
 
   const shouldDance = !overlayOpen && isSelected;
@@ -124,10 +123,8 @@ export default function Model({
 
   useEffect(() => {
     if (overlayOpen) {
-      if (isHoveredRef.current) {
-        isHoveredRef.current = false;
-        setIsHovered(false);
-      }
+      isHoveredRef.current = false;
+      pointerDownRef.current = null;
     } else {
       clickedRef.current = false;
     }
@@ -164,47 +161,9 @@ export default function Model({
   const baseScale = model.relativeScale / 100;
   const baseRotationY = model.relativeRotationY ?? 0;
 
-  // Measure resting bounds from geometry directly so we don't poison SkinnedMesh.boundingBox
-  useEffect(() => {
-    const group = danceRef.current;
-    if (!group) return;
-    group.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    const meshBox = new THREE.Box3();
-    group.traverse((node) => {
-      if (node.isSkinnedMesh) {
-        node.boundingBox = null;
-        node.boundingSphere = null;
-      }
-      if (node.isMesh && node.geometry) {
-        if (!node.geometry.boundingBox) {
-          node.geometry.computeBoundingBox();
-        }
-        meshBox.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
-        box.union(meshBox);
-      }
-    });
-    if (!box.isEmpty()) {
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      setHitbox({
-        radius: THREE.MathUtils.clamp(Math.max(size.x, size.z) * 0.5 + 0.35, 0.7, 1.5),
-        height: THREE.MathUtils.clamp(size.y + 0.65, 1.2, 3.0),
-        x: center.x - x,
-        y: center.y + 0.25,
-        z: center.z - z,
-      });
-    }
-  }, [scene, x, z, baseRotationY]);
-
   const handlePointerOver = (e) => {
     e.stopPropagation();
-    if (!isHoveredRef.current) {
-      isHoveredRef.current = true;
-      setIsHovered(true);
-    }
+    isHoveredRef.current = true;
     select(idx);
   };
 
@@ -219,21 +178,33 @@ export default function Model({
       return false;
     });
 
-    if (!stillInside && isHoveredRef.current) {
-      isHoveredRef.current = false;
-      setIsHovered(false);
-      if (!clickedRef.current) {
-        select((prev) => (prev === idx ? null : prev));
+    if (!stillInside) {
+      pointerDownRef.current = null;
+      if (isHoveredRef.current) {
+        isHoveredRef.current = false;
+        if (!clickedRef.current) {
+          select((prev) => (prev === idx ? null : prev));
+        }
       }
     }
   };
 
-  const handleClick = (e) => {
+  const handlePointerDown = (e) => {
     e.stopPropagation();
-    clickedRef.current = true;
-    select(idx);
-    setHash(model.hash);
-    toggleOverlay(true);
+    pointerDownRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handlePointerUp = (e) => {
+    e.stopPropagation();
+    const start = pointerDownRef.current;
+    pointerDownRef.current = null;
+    if (!start) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14) {
+      clickedRef.current = true;
+      select(idx);
+      setHash(model.hash);
+      toggleOverlay(true);
+    }
   };
 
   // Dance while hovered or keyboard-selected; fall back with gravity and settle forward otherwise
@@ -366,17 +337,24 @@ export default function Model({
         </mesh>
       )}
 
-      <group ref={hoverGroupRef}>
-        {/* Stationary invisible hitbox active only while hovered and dancing so hover doesn't flicker */}
-        {isHovered && shouldDance && (
-          <mesh
-            position={[hitbox.x, hitbox.y, hitbox.z]}
-            onPointerOver={handlePointerOver}
-            onPointerOut={handlePointerOut}
-            onClick={handleClick}
-          >
-            <cylinderGeometry args={[hitbox.radius, hitbox.radius, hitbox.height, 16]} />
-            <meshBasicMaterial colorWrite={false} depthWrite={false} />
+      <group
+        ref={hoverGroupRef}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+      >
+        {/* Stationary invisible column active only while dancing so hover stays locked and clicks never miss */}
+        {shouldDance && (
+          <mesh position={[0, floorY + 1.15, 0]}>
+            <cylinderGeometry args={[1.25, 1.25, 2.5, 16]} />
+            <meshBasicMaterial
+              color="#000000"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
           </mesh>
         )}
 
@@ -388,9 +366,6 @@ export default function Model({
               scale={baseScale}
               rotation={[0, baseRotationY, 0]}
               ref={modelRef}
-              onPointerOver={handlePointerOver}
-              onPointerOut={handlePointerOut}
-              onClick={handleClick}
             >
               <primitive object={scene} />
             </group>

@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import styles from "./AsciiAura.module.css";
 
-const RAMP = "  .:-=+*#%@";
+const RAMP = "  .lLpP";
+const BAYER_4X4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
 
 /**
  * Compute one frame of an emanating radial ASCII aura with organic blob distortion.
@@ -54,7 +60,12 @@ function renderAuraFrame(t, cols, rows, seed = 0) {
 
       const combined = radialFalloff * 1.35 + Math.max(0, blobField - 0.65) * 0.35;
       const normalized = Math.min(1, Math.max(0, (combined - 0.14) / 0.95));
-      const charIdx = Math.floor(normalized * (RAMP.length - 1));
+      const dither =
+        normalized > 0.06
+          ? (BAYER_4X4[row & 3][col & 3] / 15 - 0.5) * 0.26
+          : 0;
+      const mixed = Math.min(1, Math.max(0, normalized + dither));
+      const charIdx = Math.round(mixed * (RAMP.length - 1));
       line += RAMP[charIdx];
     }
     lines.push(line);

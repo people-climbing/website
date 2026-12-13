@@ -8,21 +8,23 @@
 }
 
 .selected {
-  position: absolute;
+  position: fixed;
   bottom: 15px;
   left: 15px;
   filter: blur(1px);
   -webkit-filter: blur(1px);
-  z-index: 100;
+  z-index: 80;
+  pointer-events: none;
 }
 
 .time {
-  position: absolute;
-  top: 15px;
+  position: fixed;
+  bottom: 15px;
   right: 15px;
   filter: blur(1px);
   -webkit-filter: blur(1px);
-  z-index: 100;
+  z-index: 80;
+  pointer-events: none;
 }
 
 .grid {

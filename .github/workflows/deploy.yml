@@ -24,6 +24,9 @@ jobs:
         uses: actions/setup-node@v4
       - name: build static files
         id: build
+        env:
+          PRINTFUL_API_KEY: ${{ secrets.PRINTFUL_API_KEY }}
+          NEXT_PUBLIC_CHECKOUT_API_URL: ${{ secrets.NEXT_PUBLIC_CHECKOUT_API_URL }}
         run: |
           npm i
           npm run build

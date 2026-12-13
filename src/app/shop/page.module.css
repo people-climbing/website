@@ -14,8 +14,6 @@
 .backgroundCanvas *,
 .viewportOverlay,
 .viewportAuraAnchor,
-.header,
-.nav,
 .grid,
 .card,
 .emptyCell,
@@ -25,8 +23,7 @@
 .mobileCarouselWrap,
 .mobileCarousel,
 .mobileSlide,
-.mobileCard,
-.footer {
+.mobileCard {
   filter: none;
   text-shadow: none;
 }
@@ -98,14 +95,6 @@
   mix-blend-mode: screen;
 }
 
-.viewportClimber {
-  font-size: clamp(10px, 1.35vmax, 20px);
-  line-height: 1.05;
-  letter-spacing: 0.14em;
-  opacity: 0.62;
-  mix-blend-mode: screen;
-}
-
 .cardRingOverlay {
   position: absolute;
   inset: 0;
@@ -164,47 +153,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-
-.header {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 24px 36px;
-}
-
-.brand {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-.brand,
-.nav a {
-  color: #9e9e9e;
-  text-shadow:
-    0 0 10px rgba(255, 255, 255, 0.45),
-    0 0 20px rgba(255, 255, 255, 0.25);
-  filter: blur(1px);
-  -webkit-filter: blur(1px);
-  transition: color 0.15s ease, text-shadow 0.15s ease;
-}
-
-.brand:hover,
-.nav a:hover {
-  color: #ffffff;
-  text-shadow:
-    0 0 12px rgba(255, 255, 255, 0.7),
-    0 0 24px rgba(255, 255, 255, 0.4);
-}
-
-.nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  font-size: 15px;
 }
 
 /* 4x2 grid: 8 randomized climbing holds with items placed across both rows */
@@ -272,7 +220,7 @@
 .card:focus-visible .itemHold,
 .mobileCard[data-focused="true"] .itemHold {
   opacity: 0.92;
-  transform: scale(1.68);
+  transform: scale(1.72);
 }
 
 .imageFrame {
@@ -327,42 +275,11 @@
   display: none;
 }
 
-.footer {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: center;
-  gap: 32px;
-  padding: 0 36px 40px;
-  font-size: 15px;
-}
-
-.footer a {
-  color: #8f8f8f;
-  text-shadow:
-    0 0 10px rgba(255, 255, 255, 0.45),
-    0 0 20px rgba(255, 255, 255, 0.25);
-  filter: blur(1px);
-  -webkit-filter: blur(1px);
-  transition: color 0.15s ease, text-shadow 0.15s ease;
-}
-
-.footer a:hover {
-  color: #ffffff;
-  text-shadow:
-    0 0 12px rgba(255, 255, 255, 0.7),
-    0 0 24px rgba(255, 255, 255, 0.4);
-}
-
 @media (max-width: 1024px) {
   .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 24px 16px;
     padding: 16px 20px 56px;
-  }
-
-  .header {
-    padding: 20px;
   }
 }
 
@@ -435,9 +352,5 @@
 
   .itemHold {
     font-size: clamp(5px, 1.35vw, 7.5px);
-  }
-
-  .footer {
-    padding: 12px 20px 20px;
   }
 }

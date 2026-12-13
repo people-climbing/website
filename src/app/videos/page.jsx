@@ -8,6 +8,7 @@ import modelsConfig from "@/config/models";
 import Camera from "@/components/Camera";
 import Model from "@/components/Model";
 import Overlay from "@/components/Overlay";
+import SiteHeader from "@/components/SiteHeader";
 
 import styles from "./page.module.css";
 
@@ -116,6 +117,8 @@ export default function VideoPage() {
   return (
     <KeyboardControls map={map}>
       <main className={styles.main}>
+        <SiteHeader fixed />
+
         {/* Persistent UI elements */}
         <div className={styles.selected}>
           {selected !== null && modelsConfig[selected]?.text}

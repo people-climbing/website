@@ -11,8 +11,8 @@ export default function Overlay({ hash, onClose }) {
     >
       {hash ? (
         <iframe
-          width="75%"
-          height="75%"
+          width="83%"
+          height="83%"
           src={`https://www.youtube.com/embed/${hash}`}
           title="ppl"
           frameBorder="0"

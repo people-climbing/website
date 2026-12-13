@@ -1,0 +1,20 @@
+name = "ppl-checkout"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://pplclimb.ing,https://www.pplclimb.ing,http://localhost:1337"
+SITE_ORIGIN = "https://pplclimb.ing"
+PRINTFUL_STORE_ID = "19208112"
+# Keep "false" while testing so Printful creates free draft orders instead of charging/printing.
+# Flip to "true" once an end-to-end test order looks right.
+PRINTFUL_CONFIRM_ORDERS = "false"
+STRIPE_AUTOMATIC_TAX = "false"
+EMAIL_FROM = "ppl climbing <orders@pplclimb.ing>"
+
+# Create once with: npx wrangler d1 create ppl-shop
+# Then paste the returned database_id below and run `npm run db:init:remote`.
+[[d1_databases]]
+binding = "DB"
+database_name = "ppl-shop"
+database_id = "e577e7d7-ba87-4855-82de-7414ac2679cd"

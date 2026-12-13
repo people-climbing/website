@@ -1,0 +1,527 @@
+import {
+  decrementStock,
+  getAllStock,
+  getSelfFulfilledItem,
+} from "./catalog.js";
+import {
+  notifyOwnerSelfFulfilledOrder,
+  sendCustomerShippedEmail,
+} from "./email.js";
+import {
+  createPrintfulOrder,
+  fetchPrintfulSyncVariant,
+} from "./printful.js";
+import {
+  createStripeCheckoutSession,
+  decodeCartMetadata,
+  timingSafeEqual,
+  verifyStripeWebhookSignature,
+} from "./stripe.js";
+
+const MAX_CART_ENTRIES = 20;
+const MAX_QTY_PER_ITEM = 10;
+
+function parseAllowedOrigins(env) {
+  return String(
+    env.ALLOWED_ORIGINS ||
+      "https://pplclimb.ing,https://www.pplclimb.ing,http://localhost:1337"
+  )
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+}
+
+function getCorsHeaders(request, env) {
+  const origin = request.headers.get("Origin");
+  const allowed = parseAllowedOrigins(env);
+  const allowOrigin =
+    origin && allowed.includes(origin) ? origin : allowed[0] || "https://pplclimb.ing";
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+function jsonResponse(data, status, corsHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      ...corsHeaders,
+    },
+  });
+}
+
+function resolveSafeOrigin(candidateUrl, env) {
+  const allowed = parseAllowedOrigins(env);
+  const fallback = (env.SITE_ORIGIN || allowed[0] || "https://pplclimb.ing").replace(
+    /\/+$/,
+    ""
+  );
+  if (!candidateUrl) return fallback;
+  try {
+    const parsed = new URL(candidateUrl);
+    if (allowed.includes(parsed.origin)) {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return fallback;
+}
+
+function resolveSafeCancelUrl(candidateUrl, fallbackOrigin, env) {
+  const allowed = parseAllowedOrigins(env);
+  if (candidateUrl) {
+    try {
+      const parsed = new URL(candidateUrl);
+      if (allowed.includes(parsed.origin)) {
+        return parsed.toString();
+      }
+    } catch {
+      // Fall back below
+    }
+  }
+  return `${fallbackOrigin}/shop`;
+}
+
+function buildSelfFulfilledSku(item) {
+  const slug = String(item.slug || "").toLowerCase().trim();
+  const style = String(item.style || "").toLowerCase().trim();
+  const size = String(item.size || "").toLowerCase().trim();
+  return style ? `${slug}::${style}::${size}` : `${slug}::${size}`;
+}
+
+async function handleCreateCheckoutSession(request, env, corsHeaders) {
+  if (!env.STRIPE_SECRET_KEY) {
+    return jsonResponse(
+      { error: "Stripe checkout is not configured on the server." },
+      500,
+      corsHeaders
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON body." }, 400, corsHeaders);
+  }
+
+  const rawItems = Array.isArray(body?.items) ? body.items : [];
+  if (rawItems.length === 0) {
+    return jsonResponse({ error: "Your cart is empty." }, 400, corsHeaders);
+  }
+  if (rawItems.length > MAX_CART_ENTRIES) {
+    return jsonResponse(
+      { error: `Too many items in cart (max ${MAX_CART_ENTRIES}).` },
+      400,
+      corsHeaders
+    );
+  }
+
+  // Merge duplicate entries and enforce per-item cap after merging
+  const printfulQtyByVariant = new Map();
+  const selfFulfilledQtyBySku = new Map();
+  const clientImageByKey = new Map();
+
+  for (const item of rawItems) {
+    const quantity = Math.max(
+      1,
+      Math.min(MAX_QTY_PER_ITEM, Number.parseInt(item?.quantity, 10) || 1)
+    );
+    if (item?.printfulSyncVariantId) {
+      const vid = Number.parseInt(String(item.printfulSyncVariantId), 10);
+      if (!Number.isFinite(vid) || vid <= 0) {
+        return jsonResponse({ error: "Invalid Printful item in cart." }, 400, corsHeaders);
+      }
+      printfulQtyByVariant.set(
+        vid,
+        Math.min(MAX_QTY_PER_ITEM, (printfulQtyByVariant.get(vid) || 0) + quantity)
+      );
+      if (item.image && String(item.image).startsWith("https://")) {
+        clientImageByKey.set(`pf:${vid}`, item.image);
+      }
+    } else {
+      const sku = buildSelfFulfilledSku(item);
+      selfFulfilledQtyBySku.set(
+        sku,
+        Math.min(MAX_QTY_PER_ITEM, (selfFulfilledQtyBySku.get(sku) || 0) + quantity)
+      );
+    }
+  }
+
+  const lineItems = [];
+  const manifest = [];
+  const siteOrigin = resolveSafeOrigin(
+    body?.origin || request.headers.get("Origin"),
+    env
+  );
+
+  // 1. Verify Printful items server-side
+  if (printfulQtyByVariant.size > 0) {
+    if (!env.PRINTFUL_API_KEY) {
+      return jsonResponse(
+        { error: "Printful fulfillment is not configured on the server." },
+        500,
+        corsHeaders
+      );
+    }
+
+    for (const [variantId, quantity] of printfulQtyByVariant.entries()) {
+      let variant;
+      try {
+        variant = await fetchPrintfulSyncVariant(env, variantId);
+      } catch (err) {
+        return jsonResponse(
+          { error: err?.message || "Unable to verify item availability." },
+          400,
+          corsHeaders
+        );
+      }
+
+      const displayName = variant.size
+        ? `${variant.name} (${variant.size})`
+        : variant.name;
+      const imageUrl = variant.image || clientImageByKey.get(`pf:${variantId}`);
+
+      lineItems.push({
+        quantity,
+        price_data: {
+          currency: variant.currency || "usd",
+          unit_amount: variant.unitAmountCents,
+          product_data: {
+            name: displayName,
+            ...(imageUrl ? { images: [imageUrl] } : {}),
+          },
+        },
+      });
+
+      manifest.push({
+        t: "pf",
+        v: variant.syncVariantId,
+        q: quantity,
+      });
+    }
+  }
+
+  // 2. Verify self-fulfilled items & live D1 stock
+  if (selfFulfilledQtyBySku.size > 0) {
+    const stockMap = await getAllStock(env.DB);
+
+    for (const [sku, quantity] of selfFulfilledQtyBySku.entries()) {
+      const catalogItem = getSelfFulfilledItem(sku);
+      if (!catalogItem) {
+        return jsonResponse(
+          { error: `Item "${sku}" is not available for checkout.` },
+          400,
+          corsHeaders
+        );
+      }
+
+      const availableStock = stockMap[sku] ?? 0;
+      if (availableStock <= 0) {
+        return jsonResponse(
+          { error: `"${catalogItem.title} (${catalogItem.sizeLabel})" is sold out.` },
+          409,
+          corsHeaders
+        );
+      }
+      if (quantity > availableStock) {
+        return jsonResponse(
+          {
+            error: `Only ${availableStock} left for "${catalogItem.title} (${catalogItem.sizeLabel})".`,
+          },
+          409,
+          corsHeaders
+        );
+      }
+
+      const label = `${catalogItem.title} (${catalogItem.sizeLabel})`;
+      lineItems.push({
+        quantity,
+        price_data: {
+          currency: catalogItem.currency || "usd",
+          unit_amount: catalogItem.unitAmountCents,
+          product_data: {
+            name: label,
+            ...(catalogItem.image ? { images: [catalogItem.image] } : {}),
+          },
+        },
+      });
+
+      manifest.push({
+        t: "sf",
+        k: sku,
+        q: quantity,
+        n: label,
+      });
+    }
+  }
+
+  const cancelUrl = resolveSafeCancelUrl(body?.cancelUrl, siteOrigin, env);
+  const successUrl = `${siteOrigin}/thanks?session_id={CHECKOUT_SESSION_ID}`;
+
+  try {
+    const session = await createStripeCheckoutSession({
+      secretKey: env.STRIPE_SECRET_KEY,
+      lineItems,
+      manifest,
+      successUrl,
+      cancelUrl,
+      automaticTax: String(env.STRIPE_AUTOMATIC_TAX || "false").toLowerCase() === "true",
+    });
+
+    return jsonResponse(
+      { url: session.url, sessionId: session.id },
+      200,
+      corsHeaders
+    );
+  } catch (err) {
+    console.error("[worker] Stripe checkout creation failed:", err);
+    return jsonResponse(
+      { error: err?.message || "Failed to start checkout." },
+      502,
+      corsHeaders
+    );
+  }
+}
+
+function extractRecipientFromSession(session) {
+  const shipping =
+    session?.collected_information?.shipping_details ||
+    session?.shipping_details ||
+    null;
+  const addr = shipping?.address || session?.customer_details?.address || {};
+  return {
+    name: shipping?.name || session?.customer_details?.name || "Customer",
+    email: session?.customer_details?.email || session?.customer_email || null,
+    phone: session?.customer_details?.phone || null,
+    line1: addr.line1 || "",
+    line2: addr.line2 || "",
+    city: addr.city || "",
+    state: addr.state || "",
+    postalCode: addr.postal_code || "",
+    country: addr.country || "US",
+  };
+}
+
+async function handleStripeWebhook(request, env) {
+  if (!env.STRIPE_WEBHOOK_SECRET) {
+    return jsonResponse({ error: "STRIPE_WEBHOOK_SECRET not configured." }, 500);
+  }
+
+  const rawBody = await request.text();
+  const sigHeader = request.headers.get("stripe-signature");
+  const valid = await verifyStripeWebhookSignature(
+    rawBody,
+    sigHeader,
+    env.STRIPE_WEBHOOK_SECRET
+  );
+
+  if (!valid) {
+    return jsonResponse({ error: "Invalid Stripe signature." }, 400);
+  }
+
+  let event;
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    return jsonResponse({ error: "Malformed event JSON." }, 400);
+  }
+
+  if (event.type !== "checkout.session.completed") {
+    return jsonResponse({ received: true, ignored: event.type }, 200);
+  }
+
+  const session = event.data?.object;
+  const sessionId = session?.id;
+  if (!sessionId) {
+    return jsonResponse({ error: "Missing session ID." }, 400);
+  }
+
+  if (session.payment_status && session.payment_status !== "paid") {
+    return jsonResponse({ received: true, status: session.payment_status }, 200);
+  }
+
+  const recipient = extractRecipientFromSession(session);
+  const manifest = decodeCartMetadata(session.metadata);
+  if (manifest.length === 0) {
+    console.warn(`[worker] Session ${sessionId} has no cart manifest metadata.`);
+    return jsonResponse({ received: true, emptyManifest: true }, 200);
+  }
+
+  // Idempotency lock in D1 so Stripe webhook retries never duplicate Printful orders or stock decrements
+  if (env.DB) {
+    const insertResult = await env.DB.prepare(
+      "INSERT OR IGNORE INTO processed_sessions (session_id, status, customer_email) VALUES (?, 'processing', ?)"
+    )
+      .bind(sessionId, recipient.email || null)
+      .run();
+
+    if ((insertResult?.meta?.changes || 0) === 0) {
+      console.info(`[worker] Duplicate Stripe webhook ignored for ${sessionId}`);
+      return jsonResponse({ received: true, duplicate: true }, 200);
+    }
+  }
+
+  const printfulItems = manifest
+    .filter((entry) => entry.t === "pf")
+    .map((entry) => ({
+      syncVariantId: entry.v,
+      quantity: entry.q,
+    }));
+
+  const selfFulfilledItems = manifest
+    .filter((entry) => entry.t === "sf")
+    .map((entry) => ({
+      sku: entry.k,
+      quantity: entry.q,
+      label: entry.n,
+    }));
+
+  let printfulOrderId = null;
+
+  try {
+    if (printfulItems.length > 0) {
+      const order = await createPrintfulOrder(env, {
+        sessionId,
+        recipient,
+        items: printfulItems,
+      });
+      printfulOrderId = order?.id ? String(order.id) : null;
+      console.info(
+        `[worker] Created Printful order ${printfulOrderId || "(unknown)"} for ${sessionId}`
+      );
+    }
+
+    if (selfFulfilledItems.length > 0) {
+      for (const item of selfFulfilledItems) {
+        await decrementStock(env.DB, item.sku, item.quantity);
+      }
+      await notifyOwnerSelfFulfilledOrder(env, {
+        sessionId,
+        recipient,
+        items: selfFulfilledItems,
+        amountTotalCents: session.amount_total,
+      });
+    }
+
+    if (env.DB) {
+      await env.DB.prepare(
+        "UPDATE processed_sessions SET status = 'completed', printful_order_id = ? WHERE session_id = ?"
+      )
+        .bind(printfulOrderId, sessionId)
+        .run();
+    }
+
+    return jsonResponse(
+      {
+        received: true,
+        printfulOrderId,
+        selfFulfilledCount: selfFulfilledItems.length,
+      },
+      200
+    );
+  } catch (err) {
+    console.error(`[worker] Fulfillment failed for ${sessionId}:`, err);
+    // Release idempotency lock only if Printful didn't already create an order
+    if (env.DB && !printfulOrderId) {
+      await env.DB.prepare("DELETE FROM processed_sessions WHERE session_id = ?")
+        .bind(sessionId)
+        .run();
+    }
+    return jsonResponse(
+      { error: err?.message || "Fulfillment failed." },
+      500
+    );
+  }
+}
+
+async function handlePrintfulWebhook(request, env) {
+  if (!env.PRINTFUL_WEBHOOK_SECRET) {
+    return jsonResponse(
+      { error: "Printful webhook secret is not configured." },
+      503
+    );
+  }
+
+  const url = new URL(request.url);
+  const provided = url.searchParams.get("secret") || "";
+  if (!timingSafeEqual(provided, String(env.PRINTFUL_WEBHOOK_SECRET))) {
+    return jsonResponse({ error: "Unauthorized webhook." }, 401);
+  }
+
+  let event;
+  try {
+    event = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON." }, 400);
+  }
+
+  if (event?.type !== "package_shipped") {
+    return jsonResponse({ received: true, ignored: event?.type || "unknown" }, 200);
+  }
+
+  const order = event.data?.order || {};
+  const shipment = event.data?.shipment || {};
+  const recipient = order.recipient || {};
+
+  await sendCustomerShippedEmail(env, {
+    email: recipient.email,
+    name: recipient.name,
+    carrier: shipment.carrier || shipment.service,
+    trackingNumber: shipment.tracking_number,
+    trackingUrl: shipment.tracking_url,
+  });
+
+  return jsonResponse({ received: true, shipped: true }, 200);
+}
+
+const worker = {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const corsHeaders = getCorsHeaders(request, env);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    if (request.method === "GET" && url.pathname === "/health") {
+      return jsonResponse(
+        {
+          ok: true,
+          printfulConfirmOrders:
+            String(env.PRINTFUL_CONFIRM_ORDERS || "false").toLowerCase() === "true",
+          hasDb: Boolean(env.DB),
+        },
+        200,
+        corsHeaders
+      );
+    }
+
+    if (request.method === "GET" && url.pathname === "/stock") {
+      const stock = await getAllStock(env.DB);
+      return jsonResponse({ stock }, 200, corsHeaders);
+    }
+
+    if (request.method === "POST" && url.pathname === "/create-checkout-session") {
+      return handleCreateCheckoutSession(request, env, corsHeaders);
+    }
+
+    if (request.method === "POST" && url.pathname === "/webhooks/stripe") {
+      return handleStripeWebhook(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/webhooks/printful") {
+      return handlePrintfulWebhook(request, env);
+    }
+
+    return jsonResponse({ error: "Not found" }, 404, corsHeaders);
+  },
+};
+
+export default worker;

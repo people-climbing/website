@@ -1,138 +1,118 @@
 /**
- * Catalog of items available in the shop.
- * Convention: `images[0]` is the default front/primary image shown in listings,
- * and `images[1]` (when present) is the alternate/back image shown on hover.
- * Dedicated Stripe price IDs for "find your own line" fall back to the
- * existing shirt price env vars until separate Stripe prices are configured.
+ * Standalone non-Printful / self-fulfilled shop items (e.g. patches or
+ * one-off runs that don't belong to a Printful product page).
  */
-export const shopItems = [
-  {
-    slug: "find-your-own-line",
-    title: "find your own line",
-    price: "$35",
-    available: false,
-    description:
-      "goblin, goblin, goblin, goblin, goblin, goblin, goblin",
-    sizingInfo: "printed on an la apparel 1801 tee",
-    images: [
-      {
-        href: "/shirts/full/find-your-own-line-front.webp",
-        src: "/shirts/full/find-your-own-line-front.webp",
-        shopSrc: "/shirts/shop/find-your-own-line-front.webp",
-        width: 1536,
-        height: 1536,
-        alt: "find your own line shirt front",
-      },
-      {
-        href: "/shirts/full/find-your-own-line-back.webp",
-        src: "/shirts/full/find-your-own-line-back.webp",
-        shopSrc: "/shirts/shop/find-your-own-line-back.webp",
-        width: 1536,
-        height: 1536,
-        alt: "find your own line shirt back",
-      },
-    ],
-    priceMap: {
-      small:
-        process.env.NEXT_PUBLIC_FYOL_S_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_S_SHIRT_PRICE_ID,
-      medium:
-        process.env.NEXT_PUBLIC_FYOL_M_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_M_SHIRT_PRICE_ID,
-      large:
-        process.env.NEXT_PUBLIC_FYOL_L_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_L_SHIRT_PRICE_ID,
-      xlarge:
-        process.env.NEXT_PUBLIC_FYOL_XL_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_XL_SHIRT_PRICE_ID,
-    },
-  },
-  {
-    slug: "ppl-viz",
-    title: "ppl viz",
-    price: "$35",
-    available: false,
-    description: "internet connection",
-    sizingInfo: "printed on a comfort colors 1717 heavyweight tee",
-    images: [
-      {
-        href: "/shirts/full/ppl-viz-front.webp",
-        src: "/shirts/full/ppl-viz-front.webp",
-        shopSrc: "/shirts/shop/ppl-viz-front.webp",
-        width: 1536,
-        height: 1536,
-        alt: "ppl viz shirt front",
-      },
-      {
-        href: "/shirts/full/ppl-viz-back.webp",
-        src: "/shirts/full/ppl-viz-back.webp",
-        shopSrc: "/shirts/shop/ppl-viz-back.webp",
-        width: 1536,
-        height: 1536,
-        alt: "ppl viz shirt back",
-      },
-    ],
-    priceMap: {
-      small:
-        process.env.NEXT_PUBLIC_PPL_VIZ_S_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_S_SHIRT_PRICE_ID,
-      medium:
-        process.env.NEXT_PUBLIC_PPL_VIZ_M_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_M_SHIRT_PRICE_ID,
-      large:
-        process.env.NEXT_PUBLIC_PPL_VIZ_L_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_L_SHIRT_PRICE_ID,
-      xlarge:
-        process.env.NEXT_PUBLIC_PPL_VIZ_XL_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_XL_SHIRT_PRICE_ID,
-    },
-  },
-  {
-    slug: "grade-inflation",
-    title: "grade inflation",
-    price: "$35",
-    available: false,
-    description: "the bigger the number, the bigger the ego",
-    sizingInfo: "printed on a gildan hammer tee",
-    images: [
-      {
-        href: "/shirts/full/grade-inflation-front.webp",
-        src: "/shirts/full/grade-inflation-front.webp",
-        shopSrc: "/shirts/shop/grade-inflation-front.webp",
-        width: 1536,
-        height: 1536,
-        alt: "grade inflation shirt front",
-      },
-      {
-        href: "/shirts/full/grade-inflation-back.webp",
-        src: "/shirts/full/grade-inflation-back.webp",
-        shopSrc: "/shirts/shop/grade-inflation-back.webp",
-        width: 1536,
-        height: 1536,
-        alt: "grade inflation shirt back",
-      },
-    ],
-    priceMap: {
-      small:
-        process.env.NEXT_PUBLIC_GRADE_INFLATION_S_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_S_SHIRT_PRICE_ID,
-      medium:
-        process.env.NEXT_PUBLIC_GRADE_INFLATION_M_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_M_SHIRT_PRICE_ID,
-      large:
-        process.env.NEXT_PUBLIC_GRADE_INFLATION_L_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_L_SHIRT_PRICE_ID,
-      xlarge:
-        process.env.NEXT_PUBLIC_GRADE_INFLATION_XL_SHIRT_PRICE_ID ||
-        process.env.NEXT_PUBLIC_XL_SHIRT_PRICE_ID,
-    },
-  },
-];
+export const staticShopItems = [];
 
 /**
- * Look up a shop item by its URL slug.
- * @param {string} slug
+ * Local overrides for Printful-synced items (keyed by base slug, per-cut slug,
+ * or Printful product ID), since Printful's Manual/API store does not store
+ * custom product descriptions or artist credits.
+ *
+ * Supported fields per item:
+ * - `description`: custom description copy
+ * - `descriptionLink`: `{ label, href }` link displayed above the description
+ * - `artCredit`: string (`"@handle"` or `"designed by @handle"`, auto-links `@handle` to Instagram) or `{ label, href }`
+ * - `printMethod`: override auto-detected print method (`"dtg"`, `"dtf"`, `"screenprinted"`, `"embroidered"`, etc.)
+ * - `sizingInfo`: full override for the blank + print info line
+ * - `extraStyles`: array of self-fulfilled style tabs appended to the item's cut switcher
+ * - `mockupOptionGroup`: Printful mockup style category (`"Flat"`, `"Ghost"`, etc.)
+ * - `productTemplateId`: explicit Printful Product Template ID
  */
-export function getShopItemBySlug(slug) {
-  return shopItems.find((item) => item.slug === slug) || null;
-}
+const takeItAllInOverride = {
+  artCredit: "designed by @daosyn",
+  description: `{3}{B} - Sorcery
+Surveil 2, then draw three cards. You lose 2 life.
+Foretell {1}{B}
+
+*[My mom] has an amazing sense for when the camera is pointed at her (which she loves). I clearly do not love the camera as much, unless a friend is holding it, and even then, I shy away from it, which is funny for a guy who wanted to be an actor. There was a safety in being anything but yourself in front of a camera, or an audience, back then. I think I project my insecurities onto cameras, and what they see, but cameras don’t judge. I’ve got to learn to be more like the camera: to take it all in, baby. —Jonah*`,
+};
+
+export const printfulOverrides = {
+  "find-your-own-line": {
+    artCredit: "designed by @wizzy.starman",
+    descriptionLink: {
+      label: "seven goblins",
+      href: "https://www.youtube.com/watch?v=3soCEJipSlM",
+    },
+    description: `(goblin)x???
+
+the seven goblins lived by eating the colors from rainbows
+for that reason, they were known as the rainbow goblins
+they were always looking for rainbows to suck the colors from them and so to fill their bellies
+one day, the rainbow goblins heard about the valley of the rainbow
+it gave them an infinite appetite, just thinking about the great banquet they could enjoy there
+immediately, they gathered their tools and set off in search of the legendary valley
+it didn't matter to them, to roam about the steep hills or to climb up the high mountains
+whenever difficulties arose concerning their journey, they just thought of the delicious colors ahead...`,
+    extraStyles: [
+      {
+        id: "og-run",
+        label: "og run",
+        title: "find your own line // og run",
+        price: "$35",
+        available: true,
+        sizingInfo: "screen printed on an la apparel 1801 (vintage black)",
+        sizes: ["s", "m", "l", "xl"],
+        sizeStock: { s: 0, m: 0, l: 9, xl: 0 },
+        images: [
+          {
+            href: "/shirts/full/find-your-own-line-front.webp",
+            src: "/shirts/full/find-your-own-line-front.webp",
+            shopSrc: "/shirts/shop/find-your-own-line-front.webp",
+            width: 1536,
+            height: 1536,
+            alt: "find your own line og run front",
+          },
+          {
+            href: "/shirts/full/find-your-own-line-back.webp",
+            src: "/shirts/full/find-your-own-line-back.webp",
+            shopSrc: "/shirts/shop/find-your-own-line-back.webp",
+            width: 1536,
+            height: 1536,
+            alt: "find your own line og run back",
+          },
+        ],
+        priceMap: {
+          s:
+            process.env.NEXT_PUBLIC_FYOL_S_SHIRT_PRICE_ID ||
+            process.env.NEXT_PUBLIC_S_SHIRT_PRICE_ID,
+          m:
+            process.env.NEXT_PUBLIC_FYOL_M_SHIRT_PRICE_ID ||
+            process.env.NEXT_PUBLIC_M_SHIRT_PRICE_ID,
+          l:
+            process.env.NEXT_PUBLIC_FYOL_L_SHIRT_PRICE_ID ||
+            process.env.NEXT_PUBLIC_L_SHIRT_PRICE_ID,
+          xl:
+            process.env.NEXT_PUBLIC_FYOL_XL_SHIRT_PRICE_ID ||
+            process.env.NEXT_PUBLIC_XL_SHIRT_PRICE_ID,
+        },
+      },
+    ],
+  },
+  "ppl-viz": {
+    artCredit: "designed by @ocutor",
+    description: `I N T E R N E T  C O N N E C T I O N
+
+anyone remember the good ol' days of winamp?
+do yourself a favor and go visit https://skins.webamp.org
+reminiscing is always a little bittersweet
+but oh it can be so sweet`,
+  },
+  "take-it-all-in": takeItAllInOverride,
+  "take-it-all-in-update-back": takeItAllInOverride,
+};
+
+/**
+ * Shared hover/accent palettes used across the main shop grid and item detail pages.
+ */
+export const SHOP_PALETTES = [
+  { wash: "rgba(215, 90, 80, 0.22)", ascii: "#d9928b" },
+  { wash: "rgba(85, 175, 200, 0.22)", ascii: "#8ec5d6" },
+  { wash: "rgba(105, 185, 115, 0.20)", ascii: "#97cf9d" },
+  { wash: "rgba(195, 100, 165, 0.22)", ascii: "#cfa0c1" },
+  { wash: "rgba(205, 180, 90, 0.20)", ascii: "#d4c385" },
+  { wash: "rgba(110, 125, 210, 0.22)", ascii: "#9da8de" },
+  { wash: "rgba(210, 125, 80, 0.22)", ascii: "#d6a082" },
+  { wash: "rgba(90, 185, 165, 0.20)", ascii: "#8ecdc0" },
+];
