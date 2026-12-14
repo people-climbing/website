@@ -263,7 +263,7 @@ export default function ShopGrid({ catalogItems = [] }) {
         </div>
       )}
 
-      <SiteHeader />
+      <SiteHeader showCart />
 
       {/* Desktop / Tablet 4-column alternating hold grid */}
       <main className={styles.grid}>

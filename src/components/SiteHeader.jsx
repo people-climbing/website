@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCart } from "@/components/CartProvider";
 import PplTrioLogo from "@/components/PplTrioLogo";
 import styles from "./SiteHeader.module.css";
 
@@ -18,8 +19,10 @@ export default function SiteHeader({
   fixed = false,
   mobileGlass = false,
   showNav = true,
+  showCart = false,
 }) {
   const pathname = usePathname();
+  const { totalCount, isOpen, toggleCart } = useCart();
 
   const headerClasses = [
     styles.header,
@@ -48,6 +51,18 @@ export default function SiteHeader({
               </Link>
             );
           })}
+          {showCart && (
+            <button
+              type="button"
+              onClick={toggleCart}
+              className={`${styles.navLink} ${styles.cartBtn} ${
+                isOpen ? styles.active : ""
+              }`}
+              aria-expanded={isOpen}
+            >
+              CART ({totalCount})
+            </button>
+          )}
         </nav>
       )}
     </header>

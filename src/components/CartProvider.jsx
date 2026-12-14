@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 import { loadStripe } from "@stripe/stripe-js";
 import CartDrawer from "@/components/CartDrawer";
 
@@ -27,6 +28,7 @@ function parseUnitPrice(priceStr) {
 }
 
 export function CartProvider({ children }) {
+  const pathname = usePathname();
   const [items, setItems] = useState([]);
   const [hydrated, setHydrated] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -91,6 +93,14 @@ export function CartProvider({ children }) {
       // Ignore storage quota/privacy errors
     }
   }, [items, hydrated]);
+
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      setIsOpen(false);
+      setCheckoutError(null);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [pathname]);
 
   const openCart = useCallback(() => {
     setCheckoutError(null);

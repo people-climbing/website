@@ -25,15 +25,16 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
     headers: printfulHeaders(env),
   });
 
-  const json = await res.json();
-  if (!res.ok || !json?.result?.sync_variant) {
-    throw new Error(
-      json?.error?.message || `Unable to verify Printful variant ${id}.`
-    );
-  }
+  const json = await res.json().catch(() => ({}));
+  const variant = json?.result?.sync_variant || json?.result;
+  const product = json?.result?.sync_product || null;
 
-  const variant = json.result.sync_variant;
-  const product = json.result.sync_product;
+  if (!res.ok || !variant?.id) {
+    const apiMsg =
+      json?.error?.message ||
+      (typeof json?.result === "string" ? json.result : null);
+    throw new Error(apiMsg || `Unable to verify Printful variant ${id}.`);
+  }
 
   if (variant.is_ignored || variant.availability_status !== "active") {
     throw new Error(`"${variant.name || product?.name || "Item"}" is currently sold out.`);
@@ -62,14 +63,18 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
 /**
  * Submit a paid Stripe order's Printful items to `POST /orders`.
  * Respects `PRINTFUL_CONFIRM_ORDERS` ("false" creates a safe draft order).
+ * Printful caps `external_id` at 32 characters (`[A-Za-z0-9_-]`) and takes
+ * `confirm` as a query parameter (`?confirm=true|false`).
  */
 export async function createPrintfulOrder(env, { sessionId, recipient, items }) {
-  const confirm = String(env.PRINTFUL_CONFIRM_ORDERS || "false").toLowerCase() === "true";
-  const externalId = String(sessionId || "").slice(-60);
+  const confirm =
+    String(env.PRINTFUL_CONFIRM_ORDERS || "false").toLowerCase() === "true";
+  const externalId = String(sessionId || "")
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(-32);
 
   const payload = {
-    external_id: externalId,
-    confirm,
+    ...(externalId ? { external_id: externalId } : {}),
     recipient: {
       name: recipient.name,
       address1: recipient.line1,
@@ -87,7 +92,7 @@ export async function createPrintfulOrder(env, { sessionId, recipient, items }) 
     })),
   };
 
-  const res = await fetch(`${PRINTFUL_API_BASE}/orders`, {
+  const res = await fetch(`${PRINTFUL_API_BASE}/orders?confirm=${confirm}`, {
     method: "POST",
     headers: printfulHeaders(env),
     body: JSON.stringify(payload),

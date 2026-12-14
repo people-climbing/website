@@ -8,7 +8,7 @@ SITE_ORIGIN = "https://pplclimb.ing"
 PRINTFUL_STORE_ID = "19208112"
 # Keep "false" while testing so Printful creates free draft orders instead of charging/printing.
 # Flip to "true" once an end-to-end test order looks right.
-PRINTFUL_CONFIRM_ORDERS = "false"
+PRINTFUL_CONFIRM_ORDERS = "true"
 STRIPE_AUTOMATIC_TAX = "false"
 EMAIL_FROM = "ppl climbing <orders@pplclimb.ing>"
 
