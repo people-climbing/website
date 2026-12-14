@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
 import SiteHeader from "@/components/SiteHeader";
-import StarryBackground from "@/components/StarryBackground";
 
 import styles from "./page.module.css";
 import himal from "./himalsmall.gif";
@@ -22,17 +21,6 @@ export default function ThanksPage() {
 
   return (
     <div className={styles.page}>
-      <StarryBackground
-        className={styles.backgroundCanvas}
-        ascii
-        starCount={15000}
-        starFactor={6.5}
-        starRadius={80}
-        starDepth={50}
-        starFade={false}
-        resolution={0.22}
-      />
-
       <SiteHeader showNav={false} />
 
       <main className={styles.main}>
@@ -41,8 +29,9 @@ export default function ThanksPage() {
             <Image
               src={himal}
               height={112}
-              width={112}
+              style={{ width: "auto", height: 112 }}
               alt="himal dancing"
+              loading="eager"
               unoptimized
             />
           </div>

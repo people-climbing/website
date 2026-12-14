@@ -123,7 +123,16 @@ export default function VideoPage() {
         <div className={styles.selected}>
           {selected !== null && modelsConfig[selected]?.text}
         </div>
-        <div className={styles.time}>{time}</div>
+        <div className={styles.time}>
+          {time.split("").map((ch, idx) => (
+            <span
+              key={idx}
+              className={ch === ":" ? styles.timeColon : styles.timeDigit}
+            >
+              {ch}
+            </span>
+          ))}
+        </div>
 
         {/* Loading Overlay */}
         {progress < 100 && (

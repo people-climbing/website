@@ -6,7 +6,6 @@ import Link from "next/link";
 import { SHOP_PALETTES } from "@/config/shop";
 import AsciiAura from "@/components/AsciiAura";
 import SiteHeader from "@/components/SiteHeader";
-import StarryBackground from "@/components/StarryBackground";
 import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
 import styles from "@/app/shop/page.module.css";
 
@@ -226,17 +225,6 @@ export default function ShopGrid({ catalogItems = [] }) {
 
   return (
     <div className={styles.page}>
-      <StarryBackground
-        className={styles.backgroundCanvas}
-        ascii
-        starCount={15000}
-        starFactor={6.5}
-        starRadius={80}
-        starDepth={50}
-        starFade={false}
-        resolution={0.22}
-      />
-
       {/* Full-viewport softened color wash + expanding ASCII aura */}
       {activeItem && (
         <div
@@ -314,6 +302,7 @@ export default function ShopGrid({ catalogItems = [] }) {
                     alt={item.primaryImg.alt || item.title}
                     width={item.primaryImg.width || 768}
                     height={item.primaryImg.height || 768}
+                    loading="eager"
                     className={styles.primaryImg}
                   />
                   <Image
@@ -392,6 +381,7 @@ export default function ShopGrid({ catalogItems = [] }) {
                         alt={item.primaryImg.alt || item.title}
                         width={item.primaryImg.width || 768}
                         height={item.primaryImg.height || 768}
+                        loading={idx === 0 ? "eager" : undefined}
                         className={styles.primaryImg}
                       />
                       <Image
@@ -399,6 +389,7 @@ export default function ShopGrid({ catalogItems = [] }) {
                         alt={item.hoverImg.alt || `${item.title} back view`}
                         width={item.hoverImg.width || 768}
                         height={item.hoverImg.height || 768}
+                        loading={idx === 0 ? "eager" : undefined}
                         className={styles.hoverImg}
                       />
                     </div>

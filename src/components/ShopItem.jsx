@@ -10,7 +10,6 @@ import AsciiAura from "@/components/AsciiAura";
 import CartDrawer from "@/components/CartDrawer";
 import { useCart } from "@/components/CartProvider";
 import SiteHeader from "@/components/SiteHeader";
-import StarryBackground from "@/components/StarryBackground";
 import { SHOP_PALETTES } from "@/config/shop";
 import styles from "./ShopItem.module.css";
 
@@ -601,17 +600,6 @@ export default function ShopItem({
         "--wash-color": resolvedPalette.wash,
       }}
     >
-      <StarryBackground
-        className={styles.backgroundCanvas}
-        ascii
-        starCount={15000}
-        starFactor={6.5}
-        starRadius={80}
-        starDepth={50}
-        starFade={false}
-        resolution={0.22}
-      />
-
       {/* Ambient item color wash + subtle ASCII aura matching the main shop hover mood */}
       <div className={styles.ambientLayer} aria-hidden="true">
         <div className={styles.ambientColorWash} />
@@ -653,6 +641,7 @@ export default function ShopItem({
                     alt={img.alt || item.title}
                     width={img.width || 1536}
                     height={img.height || 1536}
+                    loading={index === 0 ? "eager" : undefined}
                     className={styles.mobileImage}
                   />
                 </button>
@@ -739,6 +728,7 @@ export default function ShopItem({
                     alt={img.alt || item.title}
                     width={img.width || 1536}
                     height={img.height || 1536}
+                    loading={index === 0 ? "eager" : undefined}
                     className={styles.productImage}
                   />
                 </button>

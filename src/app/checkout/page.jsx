@@ -7,7 +7,6 @@ import { loadStripe } from "@stripe/stripe-js";
 
 import { useCart } from "@/components/CartProvider";
 import SiteHeader from "@/components/SiteHeader";
-import StarryBackground from "@/components/StarryBackground";
 import styles from "./page.module.css";
 
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
@@ -71,11 +70,6 @@ const CHECKOUT_APPEARANCE = {
     },
     ".TabIcon--selected": {
       fill: "#ffffff",
-    },
-    ".CheckboxLabel": {
-      textTransform: "lowercase",
-      color: "#d4d4d4",
-      fontSize: "13px",
     },
     ".CheckboxInput": {
       backgroundColor: "#050505",
@@ -302,17 +296,6 @@ export default function CheckoutPage() {
 
   return (
     <div className={styles.page}>
-      <StarryBackground
-        className={styles.backgroundCanvas}
-        ascii
-        starCount={15000}
-        starFactor={6.5}
-        starRadius={80}
-        starDepth={50}
-        starFade={false}
-        resolution={0.22}
-      />
-
       <SiteHeader />
 
       <main className={styles.main}>

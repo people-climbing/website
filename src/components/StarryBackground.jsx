@@ -8,6 +8,7 @@ import Camera from "@/components/Camera";
 
 export default function StarryBackground({
   className,
+  style,
   ascii = false,
   starCount = 2500,
   starFactor = 4,
@@ -19,6 +20,7 @@ export default function StarryBackground({
   return (
     <Canvas
       className={className}
+      style={style}
       dpr={[1, 1.5]}
       performance={{ min: 0.5 }}
       gl={{ antialias: false }}

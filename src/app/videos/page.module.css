@@ -7,24 +7,47 @@
   text-shadow: 0 0 20px #000;
 }
 
-.selected {
+.selected,
+.time {
   position: fixed;
   bottom: 15px;
-  left: 15px;
-  filter: blur(1px);
-  -webkit-filter: blur(1px);
+  font-size: clamp(24px, 3.2vw, 40px);
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 0 8px rgba(255, 255, 255, 0.24),
+    0 0 16px rgba(255, 255, 255, 0.12);
+  filter: blur(0.8px);
+  -webkit-filter: blur(0.8px);
   z-index: 80;
   pointer-events: none;
 }
 
+.selected {
+  left: 15px;
+}
+
 .time {
-  position: fixed;
-  bottom: 15px;
   right: 15px;
-  filter: blur(1px);
-  -webkit-filter: blur(1px);
-  z-index: 80;
-  pointer-events: none;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.timeDigit,
+.timeColon {
+  display: inline-block;
+  text-align: center;
+  letter-spacing: 0;
+  text-shadow: inherit;
+  filter: none;
+  -webkit-filter: none;
+}
+
+.timeDigit {
+  width: 1.04ch;
+}
+
+.timeColon {
+  width: 0.45ch;
 }
 
 .grid {

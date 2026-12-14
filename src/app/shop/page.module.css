@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  background: #000000;
+  background: transparent;
   color: #ffffff;
   font-family: var(--font-emotion-engine), sans-serif;
   font-size: 15px;
