@@ -344,19 +344,18 @@ export default function Model({
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
       >
-        {/* Stationary invisible column active only while dancing so hover stays locked and clicks never miss */}
-        {shouldDance && (
-          <mesh position={[0, floorY + 1.15, 0]}>
-            <cylinderGeometry args={[1.25, 1.25, 2.5, 16]} />
-            <meshBasicMaterial
-              color="#000000"
-              transparent
-              opacity={0}
-              depthWrite={false}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        )}
+        {/* Stationary invisible column kept active so taps and hovers never miss narrow geometry */}
+        <mesh position={[0, floorY + 1.15, 0]}>
+          <cylinderGeometry args={[1.25, 1.25, 2.5, 16]} />
+          <meshBasicMaterial
+            color="#000000"
+            colorWrite={false}
+            transparent
+            opacity={0}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
 
         {/* Dance pivot anchored on the floor so squash-and-stretch and leans pivot from the feet */}
         <group ref={danceRef} position={[0, floorY, 0]} rotation-order="ZXY">

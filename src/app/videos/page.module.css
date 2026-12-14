@@ -140,3 +140,26 @@
 .navLink:hover {
   text-shadow: 0 0 30px rgba(255, 255, 255, 0.5);
 }
+
+@media (max-width: 768px) {
+  .main {
+    padding: 4.5rem 1rem 5.5rem;
+  }
+
+  .selected,
+  .time {
+    font-size: clamp(13px, 3.6vw, 18px);
+    letter-spacing: 0.04em;
+  }
+
+  .time {
+    bottom: 14px;
+    right: 14px;
+  }
+
+  .selected {
+    bottom: 42px;
+    left: 14px;
+    right: 14px;
+  }
+}

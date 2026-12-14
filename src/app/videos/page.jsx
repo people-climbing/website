@@ -155,7 +155,11 @@ export default function VideoPage() {
             <Suspense fallback={null}>
               <color attach="background" args={["#000000"]} />
               
-              <Camera mouseDistort targetPointer={keyboardCameraTarget} />
+              <Camera
+                mouseDistort
+                targetPointer={keyboardCameraTarget}
+                responsivePortrait
+              />
               <Stars
                 radius={300}
                 depth={60}
