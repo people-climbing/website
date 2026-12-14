@@ -14,6 +14,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import CartDrawer from "@/components/CartDrawer";
 
 const STORAGE_KEY = "ppl-cart-v1";
+const SIZE_STORAGE_KEY = "ppl-selected-size-v1";
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
 const stripePromise = stripeKey ? loadStripe(stripeKey) : null;
 const checkoutApiUrl = process.env.NEXT_PUBLIC_CHECKOUT_API_URL
@@ -37,6 +38,7 @@ export function CartProvider({ children }) {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [inlineHostCount, setInlineHostCount] = useState(0);
   const [liveStock, setLiveStock] = useState(null);
+  const [preferredSize, setPreferredSize] = useState(null);
   const clearedBeforeHydrationRef = useRef(false);
 
   useEffect(() => {
@@ -77,6 +79,10 @@ export function CartProvider({ children }) {
             }
           }
         }
+        const savedSize = window.localStorage.getItem(SIZE_STORAGE_KEY);
+        if (typeof savedSize === "string" && savedSize.trim()) {
+          setPreferredSize(savedSize.trim().toLowerCase());
+        }
       } catch {
         // Ignore storage read errors
       } finally {
@@ -94,6 +100,24 @@ export function CartProvider({ children }) {
       // Ignore storage quota/privacy errors
     }
   }, [items, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || !preferredSize) return;
+    try {
+      window.localStorage.setItem(SIZE_STORAGE_KEY, preferredSize);
+    } catch {
+      // Ignore storage quota/privacy errors
+    }
+  }, [preferredSize, hydrated]);
+
+  const updatePreferredSize = useCallback((nextSize) => {
+    const normalized =
+      typeof nextSize === "string" && nextSize.trim()
+        ? nextSize.trim().toLowerCase()
+        : null;
+    if (!normalized) return;
+    setPreferredSize(normalized);
+  }, []);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -354,6 +378,8 @@ export function CartProvider({ children }) {
       checkoutError,
       isCheckingOut,
       liveStock,
+      preferredSize,
+      setPreferredSize: updatePreferredSize,
       openCart,
       closeCart,
       toggleCart,
@@ -374,6 +400,8 @@ export function CartProvider({ children }) {
       checkoutError,
       isCheckingOut,
       liveStock,
+      preferredSize,
+      updatePreferredSize,
       openCart,
       closeCart,
       toggleCart,

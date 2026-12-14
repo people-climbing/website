@@ -237,6 +237,8 @@ export default function ShopItem({
     isOpen: isCartOpen,
     liveStock,
     registerInlineHost,
+    preferredSize,
+    setPreferredSize,
   } = useCart();
 
   const sizeOptions = useMemo(() => {
@@ -283,15 +285,15 @@ export default function ShopItem({
     styleAvailable,
   ]);
 
-  const [size, setSize] = useState(
-    () => (sizeOptions.find((opt) => opt.available) || sizeOptions[0]).value
-  );
   const activeSizeOption = useMemo(
     () =>
-      sizeOptions.find((opt) => opt.value === size && opt.available) ||
+      (preferredSize &&
+        sizeOptions.find(
+          (opt) => opt.value === preferredSize && opt.available
+        )) ||
       sizeOptions.find((opt) => opt.available) ||
       sizeOptions[0],
-    [sizeOptions, size]
+    [sizeOptions, preferredSize]
   );
   const activeSize = activeSizeOption.value;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -866,7 +868,7 @@ export default function ShopItem({
                       } ${
                         !option.available ? styles.sizeOptionUnavailable : ""
                       }`}
-                      onClick={() => setSize(option.value)}
+                      onClick={() => setPreferredSize(option.value)}
                     >
                       {option.label}
                     </button>
