@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { loadStripe } from "@stripe/stripe-js";
@@ -33,6 +34,7 @@ export function CartProvider({ children }) {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [inlineHostCount, setInlineHostCount] = useState(0);
   const [liveStock, setLiveStock] = useState(null);
+  const clearedBeforeHydrationRef = useRef(false);
 
   useEffect(() => {
     if (!checkoutApiUrl) return;
@@ -63,11 +65,13 @@ export function CartProvider({ children }) {
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
       try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setItems(parsed);
+        if (!clearedBeforeHydrationRef.current) {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              setItems(parsed);
+            }
           }
         }
       } catch {
@@ -184,8 +188,14 @@ export function CartProvider({ children }) {
   }, []);
 
   const clearCart = useCallback(() => {
+    clearedBeforeHydrationRef.current = true;
     setCheckoutError(null);
     setItems([]);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage removal errors
+    }
   }, []);
 
   const totalCount = useMemo(

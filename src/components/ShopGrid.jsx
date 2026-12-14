@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { SHOP_PALETTES } from "@/config/shop";
 import AsciiAura from "@/components/AsciiAura";
@@ -308,14 +309,18 @@ export default function ShopGrid({ catalogItems = [] }) {
                 </pre>
 
                 <div className={styles.imageFrame}>
-                  <img
+                  <Image
                     src={item.primaryImg.shopSrc || item.primaryImg.src}
                     alt={item.primaryImg.alt || item.title}
+                    width={item.primaryImg.width || 768}
+                    height={item.primaryImg.height || 768}
                     className={styles.primaryImg}
                   />
-                  <img
+                  <Image
                     src={item.hoverImg.shopSrc || item.hoverImg.src}
                     alt={item.hoverImg.alt || `${item.title} back view`}
+                    width={item.hoverImg.width || 768}
+                    height={item.hoverImg.height || 768}
                     className={styles.hoverImg}
                   />
                 </div>
@@ -382,14 +387,18 @@ export default function ShopGrid({ catalogItems = [] }) {
                     </pre>
 
                     <div className={styles.imageFrame}>
-                      <img
+                      <Image
                         src={item.primaryImg.shopSrc || item.primaryImg.src}
                         alt={item.primaryImg.alt || item.title}
+                        width={item.primaryImg.width || 768}
+                        height={item.primaryImg.height || 768}
                         className={styles.primaryImg}
                       />
-                      <img
+                      <Image
                         src={item.hoverImg.shopSrc || item.hoverImg.src}
                         alt={item.hoverImg.alt || `${item.title} back view`}
+                        width={item.hoverImg.width || 768}
+                        height={item.hoverImg.height || 768}
                         className={styles.hoverImg}
                       />
                     </div>

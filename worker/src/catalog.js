@@ -51,15 +51,24 @@ export async function getAllStock(db) {
 }
 
 /**
- * Atomically decrement stock for a self-fulfilled SKU after payment succeeds.
+ * Build a prepared D1 statement to decrement stock for a self-fulfilled SKU
+ * (safe to include in `db.batch([...])`).
  */
-export async function decrementStock(db, sku, quantity) {
-  if (!db) return;
+export function buildDecrementStockStatement(db, sku, quantity) {
+  if (!db) return null;
   const qty = Math.max(1, Number(quantity) || 1);
-  await db
+  return db
     .prepare(
       "UPDATE inventory SET stock = MAX(0, stock - ?), updated_at = unixepoch() WHERE sku = ?"
     )
-    .bind(qty, sku)
-    .run();
+    .bind(qty, sku);
+}
+
+/**
+ * Atomically decrement stock for a self-fulfilled SKU after payment succeeds.
+ */
+export async function decrementStock(db, sku, quantity) {
+  const stmt = buildDecrementStockStatement(db, sku, quantity);
+  if (!stmt) return;
+  await stmt.run();
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
 import styles from "./CartDrawer.module.css";
@@ -73,9 +74,11 @@ export default function CartDrawer({ inline = false }) {
                     className={styles.thumbLink}
                     onClick={closeCart}
                   >
-                    <img
+                    <Image
                       src={item.image}
                       alt={item.title}
+                      width={60}
+                      height={60}
                       className={styles.thumb}
                     />
                   </Link>

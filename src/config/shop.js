@@ -1,4 +1,14 @@
 /**
+ * Explicit display order for shop listings (`/shop` and `/shop/[slug]` prev/next).
+ * Any newly synced Printful items not listed here automatically appear after.
+ */
+export const shopItemOrder = [
+  "ppl-viz",
+  "find-your-own-line",
+  "take-it-all-in",
+];
+
+/**
  * Standalone non-Printful / self-fulfilled shop items (e.g. patches or
  * one-off runs that don't belong to a Printful product page).
  */

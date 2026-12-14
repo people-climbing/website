@@ -688,6 +688,7 @@
 
   .mobileImage {
     width: 100%;
+    height: auto;
     max-width: min(86vw, 420px);
     max-height: 46dvh;
     object-fit: contain;

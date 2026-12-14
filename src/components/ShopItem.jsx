@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import PhotoSwipeLightbox from "photoswipe/lightbox";
 import "photoswipe/style.css";
@@ -645,9 +646,11 @@ export default function ShopItem({
                   onClick={() => openLightbox(index)}
                   aria-label={`Zoom ${img.alt || item.title}`}
                 >
-                  <img
+                  <Image
                     src={img.src}
                     alt={img.alt || item.title}
+                    width={img.width || 1536}
+                    height={img.height || 1536}
                     className={styles.mobileImage}
                   />
                 </button>
@@ -729,9 +732,11 @@ export default function ShopItem({
                   onClick={() => openLightbox(index)}
                   aria-label={`Zoom ${img.alt || item.title}`}
                 >
-                  <img
+                  <Image
                     src={img.src}
                     alt={img.alt || item.title}
+                    width={img.width || 1536}
+                    height={img.height || 1536}
                     className={styles.productImage}
                   />
                 </button>
@@ -752,9 +757,11 @@ export default function ShopItem({
                   aria-label={`Show image ${index + 1}`}
                   aria-current={activeImageIndex === index ? "true" : undefined}
                 >
-                  <img
+                  <Image
                     src={img.shopSrc || img.src}
                     alt={img.alt || item.title}
+                    width={img.width || 768}
+                    height={img.height || 768}
                   />
                 </button>
               ))}

@@ -1,5 +1,5 @@
 import {
-  decrementStock,
+  buildDecrementStockStatement,
   getAllStock,
   getSelfFulfilledItem,
 } from "./catalog.js";
@@ -398,24 +398,34 @@ async function handleStripeWebhook(request, env) {
       );
     }
 
-    if (selfFulfilledItems.length > 0) {
+    if (env.DB) {
+      const statements = [];
       for (const item of selfFulfilledItems) {
-        await decrementStock(env.DB, item.sku, item.quantity);
+        const stmt = buildDecrementStockStatement(env.DB, item.sku, item.quantity);
+        if (stmt) statements.push(stmt);
       }
-      await notifyOwnerSelfFulfilledOrder(env, {
-        sessionId,
-        recipient,
-        items: selfFulfilledItems,
-        amountTotalCents: session.amount_total,
-      });
+      statements.push(
+        env.DB.prepare(
+          "UPDATE processed_sessions SET status = 'completed', printful_order_id = ? WHERE session_id = ?"
+        ).bind(printfulOrderId, sessionId)
+      );
+      await env.DB.batch(statements);
     }
 
-    if (env.DB) {
-      await env.DB.prepare(
-        "UPDATE processed_sessions SET status = 'completed', printful_order_id = ? WHERE session_id = ?"
-      )
-        .bind(printfulOrderId, sessionId)
-        .run();
+    if (selfFulfilledItems.length > 0) {
+      try {
+        await notifyOwnerSelfFulfilledOrder(env, {
+          sessionId,
+          recipient,
+          items: selfFulfilledItems,
+          amountTotalCents: session.amount_total,
+        });
+      } catch (emailErr) {
+        console.warn(
+          `[worker] Self-fulfilled email alert failed for ${sessionId}:`,
+          emailErr
+        );
+      }
     }
 
     return jsonResponse(
