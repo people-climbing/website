@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { loadStripe } from "@stripe/stripe-js";
 import CartDrawer from "@/components/CartDrawer";
 
@@ -29,6 +29,7 @@ function parseUnitPrice(priceStr) {
 
 export function CartProvider({ children }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [items, setItems] = useState([]);
   const [hydrated, setHydrated] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -218,40 +219,69 @@ export function CartProvider({ children }) {
     [items]
   );
 
+  const requestCheckoutSession = useCallback(async (uiMode = "hosted") => {
+    if (!checkoutApiUrl) {
+      throw new Error("Checkout backend URL is not configured.");
+    }
+    const res = await fetch(`${checkoutApiUrl}/create-checkout-session`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        origin: window.location.origin,
+        cancelUrl: window.location.href,
+        uiMode,
+        items: items.map((item) => ({
+          slug: item.slug,
+          style: item.style || null,
+          size: item.size,
+          quantity: item.quantity,
+          image:
+            item.image && item.image.startsWith("/")
+              ? `${window.location.origin}${item.image}`
+              : item.image || "",
+          printfulSyncVariantId: item.printfulSyncVariantId || null,
+        })),
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || "Checkout failed. Please try again.");
+    }
+    return data;
+  }, [items]);
+
+  const createEmbeddedCheckoutSession = useCallback(async () => {
+    if (items.length === 0) {
+      throw new Error("Your cart is empty.");
+    }
+    const data = await requestCheckoutSession("elements");
+    if (!data?.clientSecret) {
+      throw new Error("Checkout session did not return a client secret.");
+    }
+    return data;
+  }, [items.length, requestCheckoutSession]);
+
   const checkout = useCallback(async () => {
     if (items.length === 0 || isCheckingOut) return;
     setCheckoutError(null);
 
-    // Preferred path: Cloudflare Worker checkout (supports Printful + self-fulfilled items + Free US Shipping)
+    // Preferred path: dark embedded checkout page inside pplclimb.ing
+    if (checkoutApiUrl && stripePromise) {
+      setIsOpen(false);
+      router.push("/checkout");
+      return;
+    }
+
+    // Fallback: hosted Stripe Checkout when frontend publishable key isn't configured
     if (checkoutApiUrl) {
       setIsCheckingOut(true);
       try {
-        const res = await fetch(`${checkoutApiUrl}/create-checkout-session`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            origin: window.location.origin,
-            cancelUrl: window.location.href,
-            items: items.map((item) => ({
-              slug: item.slug,
-              style: item.style || null,
-              size: item.size,
-              quantity: item.quantity,
-              image:
-                item.image && item.image.startsWith("/")
-                  ? `${window.location.origin}${item.image}`
-                  : item.image || "",
-              printfulSyncVariantId: item.printfulSyncVariantId || null,
-            })),
-          }),
-        });
-
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.url) {
-          setCheckoutError(data?.error || "Checkout failed. Please try again.");
+        const data = await requestCheckoutSession("hosted");
+        if (!data?.url) {
+          setCheckoutError("Checkout failed. Please try again.");
           return;
         }
-
         window.location.assign(data.url);
       } catch (err) {
         setCheckoutError(err?.message || "Unable to reach checkout server.");
@@ -312,11 +342,12 @@ export function CartProvider({ children }) {
     } finally {
       setIsCheckingOut(false);
     }
-  }, [items, isCheckingOut]);
+  }, [items, isCheckingOut, router, requestCheckoutSession]);
 
   const value = useMemo(
     () => ({
       items,
+      hydrated,
       totalCount,
       subtotal,
       isOpen,
@@ -331,10 +362,12 @@ export function CartProvider({ children }) {
       removeItem,
       clearCart,
       checkout,
+      createEmbeddedCheckoutSession,
       registerInlineHost,
     }),
     [
       items,
+      hydrated,
       totalCount,
       subtotal,
       isOpen,
@@ -349,6 +382,7 @@ export function CartProvider({ children }) {
       removeItem,
       clearCart,
       checkout,
+      createEmbeddedCheckoutSession,
       registerInlineHost,
     ]
   );

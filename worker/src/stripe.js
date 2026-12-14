@@ -63,11 +63,11 @@ export async function createStripeCheckoutSession({
   successUrl,
   cancelUrl,
   automaticTax = false,
+  uiMode = "hosted",
 }) {
+  const isElements = uiMode === "elements";
   const payload = {
     mode: "payment",
-    success_url: successUrl,
-    cancel_url: cancelUrl,
     billing_address_collection: "auto",
     shipping_address_collection: {
       allowed_countries: ["US"],
@@ -88,6 +88,14 @@ export async function createStripeCheckoutSession({
     metadata: encodeCartMetadata(manifest),
   };
 
+  if (isElements) {
+    payload.ui_mode = "elements";
+    payload.return_url = successUrl;
+  } else {
+    payload.success_url = successUrl;
+    payload.cancel_url = cancelUrl;
+  }
+
   if (automaticTax) {
     payload.automatic_tax = { enabled: true };
   }
@@ -95,12 +103,17 @@ export async function createStripeCheckoutSession({
   const body = new URLSearchParams();
   appendFormParams(body, payload, "");
 
+  const headers = {
+    Authorization: `Bearer ${secretKey}`,
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  if (isElements) {
+    headers["Stripe-Version"] = "2026-03-25.dahlia";
+  }
+
   const res = await fetch(`${STRIPE_API_BASE}/checkout/sessions`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
+    headers,
     body: body.toString(),
   });
 

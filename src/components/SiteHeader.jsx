@@ -60,7 +60,7 @@ export default function SiteHeader({
               }`}
               aria-expanded={isOpen}
             >
-              CART ({totalCount})
+              CART({totalCount})
             </button>
           )}
         </nav>

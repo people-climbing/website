@@ -264,6 +264,7 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
 
   const cancelUrl = resolveSafeCancelUrl(body?.cancelUrl, siteOrigin, env);
   const successUrl = `${siteOrigin}/thanks?session_id={CHECKOUT_SESSION_ID}`;
+  const uiMode = body?.uiMode === "elements" ? "elements" : "hosted";
 
   try {
     const session = await createStripeCheckoutSession({
@@ -273,10 +274,15 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
       successUrl,
       cancelUrl,
       automaticTax: String(env.STRIPE_AUTOMATIC_TAX || "false").toLowerCase() === "true",
+      uiMode,
     });
 
     return jsonResponse(
-      { url: session.url, sessionId: session.id },
+      {
+        url: session.url || null,
+        clientSecret: session.client_secret || null,
+        sessionId: session.id,
+      },
       200,
       corsHeaders
     );
