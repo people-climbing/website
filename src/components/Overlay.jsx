@@ -32,17 +32,6 @@ export default function Overlay({ hash, onClose }) {
     <div onClick={onClose} className={styles.overlay}>
       {embedSrc ? (
         <>
-          <button
-            type="button"
-            className={styles.closeBtn}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            aria-label="Close video"
-          >
-            ×
-          </button>
           <div
             className={styles.playerWrap}
             onClick={(e) => e.stopPropagation()}
@@ -56,6 +45,9 @@ export default function Overlay({ hash, onClose }) {
               allowFullScreen
             />
           </div>
+          <p className={styles.closeHint} aria-hidden="true">
+            tap outside to close
+          </p>
         </>
       ) : (
         <Canvas>
