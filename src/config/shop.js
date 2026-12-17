@@ -6,6 +6,7 @@ export const shopItemOrder = [
   "ppl-viz",
   "find-your-own-line",
   "take-it-all-in",
+  "try-harderrr",
 ];
 
 /**
@@ -111,6 +112,13 @@ but oh it can be so sweet`,
   },
   "take-it-all-in": takeItAllInOverride,
   "take-it-all-in-update-back": takeItAllInOverride,
+  "try-harderrr": {
+    artCredit: "designed by @daosyn",
+    description: `Q: SHOULD WE CALL IT?
+A: JUST ONE MORE TRY!
+
+an homage to a. savage's artwork for his band parquet court's critically-acclaimed album, wide awake!`,
+  },
 };
 
 /**
