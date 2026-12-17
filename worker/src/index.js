@@ -1,5 +1,5 @@
 import {
-  buildDecrementStockStatement,
+  decrementStockAtomic,
   getAllStock,
   getSelfFulfilledItem,
 } from "./catalog.js";
@@ -20,11 +20,53 @@ import {
 
 const MAX_CART_ENTRIES = 20;
 const MAX_QTY_PER_ITEM = 10;
+const MAX_CHECKOUT_BODY_BYTES = 16 * 1024;
+const CHECKOUT_RATE_LIMIT_MAX = 12;
+const CHECKOUT_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX_KEYS = 1000;
+
+const checkoutRateBuckets = new Map();
+
+function checkCheckoutRateLimit(request) {
+  const ip =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "unknown";
+  const now = Date.now();
+
+  if (checkoutRateBuckets.size >= RATE_LIMIT_MAX_KEYS) {
+    for (const [key, bucket] of checkoutRateBuckets.entries()) {
+      if (now >= bucket.resetAt) checkoutRateBuckets.delete(key);
+    }
+    if (checkoutRateBuckets.size >= RATE_LIMIT_MAX_KEYS) {
+      const oldestKey = checkoutRateBuckets.keys().next().value;
+      if (oldestKey !== undefined) checkoutRateBuckets.delete(oldestKey);
+    }
+  }
+
+  const entry = checkoutRateBuckets.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    checkoutRateBuckets.set(ip, {
+      count: 1,
+      resetAt: now + CHECKOUT_RATE_LIMIT_WINDOW_MS,
+    });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (entry.count >= CHECKOUT_RATE_LIMIT_MAX) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
+  }
+
+  entry.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
 
 function parseAllowedOrigins(env) {
   return String(
-    env.ALLOWED_ORIGINS ||
-      "https://pplclimb.ing,https://www.pplclimb.ing,http://localhost:1337"
+    env.ALLOWED_ORIGINS || "https://pplclimb.ing,https://www.pplclimb.ing"
   )
     .split(",")
     .map((o) => o.trim())
@@ -45,12 +87,14 @@ function getCorsHeaders(request, env) {
   };
 }
 
-function jsonResponse(data, status, corsHeaders = {}) {
+function jsonResponse(data, status, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json",
-      ...corsHeaders,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
     },
   });
 }
@@ -88,6 +132,20 @@ function resolveSafeCancelUrl(candidateUrl, fallbackOrigin, env) {
   return `${fallbackOrigin}/shop`;
 }
 
+function resolveSafeImageUrl(candidateUrl, env) {
+  if (!candidateUrl || typeof candidateUrl !== "string") return null;
+  const allowed = parseAllowedOrigins(env);
+  try {
+    const parsed = new URL(candidateUrl.trim());
+    if (parsed.protocol === "https:" && allowed.includes(parsed.origin)) {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return null;
+}
+
 function buildSelfFulfilledSku(item) {
   const slug = String(item.slug || "").toLowerCase().trim();
   const style = String(item.style || "").toLowerCase().trim();
@@ -104,9 +162,30 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
     );
   }
 
+  const rate = checkCheckoutRateLimit(request);
+  if (!rate.allowed) {
+    return jsonResponse(
+      { error: "Too many checkout requests. Please wait a moment and try again." },
+      429,
+      { ...corsHeaders, "Retry-After": String(rate.retryAfterSec) }
+    );
+  }
+
+  const contentLength = Number.parseInt(
+    request.headers.get("Content-Length") || "0",
+    10
+  );
+  if (Number.isFinite(contentLength) && contentLength > MAX_CHECKOUT_BODY_BYTES) {
+    return jsonResponse({ error: "Request body too large." }, 413, corsHeaders);
+  }
+
   let body;
   try {
-    body = await request.json();
+    const rawText = await request.text();
+    if (rawText.length > MAX_CHECKOUT_BODY_BYTES) {
+      return jsonResponse({ error: "Request body too large." }, 413, corsHeaders);
+    }
+    body = JSON.parse(rawText);
   } catch {
     return jsonResponse({ error: "Invalid JSON body." }, 400, corsHeaders);
   }
@@ -142,8 +221,9 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
         vid,
         Math.min(MAX_QTY_PER_ITEM, (printfulQtyByVariant.get(vid) || 0) + quantity)
       );
-      if (item.image && String(item.image).startsWith("https://")) {
-        clientImageByKey.set(`pf:${vid}`, item.image);
+      const safeImage = resolveSafeImageUrl(item.image, env);
+      if (safeImage) {
+        clientImageByKey.set(`pf:${vid}`, safeImage);
       }
     } else {
       const sku = buildSelfFulfilledSku(item);
@@ -289,7 +369,7 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
   } catch (err) {
     console.error("[worker] Stripe checkout creation failed:", err);
     return jsonResponse(
-      { error: err?.message || "Failed to start checkout." },
+      { error: "Failed to start checkout. Please try again." },
       502,
       corsHeaders
     );
@@ -404,18 +484,23 @@ async function handleStripeWebhook(request, env) {
       );
     }
 
+    const oversoldItems = [];
     if (env.DB) {
-      const statements = [];
       for (const item of selfFulfilledItems) {
-        const stmt = buildDecrementStockStatement(env.DB, item.sku, item.quantity);
-        if (stmt) statements.push(stmt);
+        const result = await decrementStockAtomic(
+          env.DB,
+          item.sku,
+          item.quantity
+        );
+        if (result.oversold) {
+          oversoldItems.push(item);
+        }
       }
-      statements.push(
-        env.DB.prepare(
-          "UPDATE processed_sessions SET status = 'completed', printful_order_id = ? WHERE session_id = ?"
-        ).bind(printfulOrderId, sessionId)
-      );
-      await env.DB.batch(statements);
+      await env.DB.prepare(
+        "UPDATE processed_sessions SET status = 'completed', printful_order_id = ? WHERE session_id = ?"
+      )
+        .bind(printfulOrderId, sessionId)
+        .run();
     }
 
     if (selfFulfilledItems.length > 0) {
@@ -425,6 +510,7 @@ async function handleStripeWebhook(request, env) {
           recipient,
           items: selfFulfilledItems,
           amountTotalCents: session.amount_total,
+          oversoldItems,
         });
       } catch (emailErr) {
         console.warn(
@@ -457,6 +543,40 @@ async function handleStripeWebhook(request, env) {
   }
 }
 
+async function verifyPrintfulWebhookAuth(request, rawBody, secret) {
+  const hmacHeader = request.headers.get("x-pf-signature");
+  if (hmacHeader) {
+    const encoder = new TextEncoder();
+    const cryptoKey = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const sigBuffer = await crypto.subtle.sign(
+      "HMAC",
+      cryptoKey,
+      encoder.encode(rawBody)
+    );
+    const expectedHex = Array.from(new Uint8Array(sigBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    if (timingSafeEqual(hmacHeader.trim().toLowerCase(), expectedHex)) {
+      return true;
+    }
+  }
+
+  const headerSecret = request.headers.get("x-webhook-secret");
+  if (headerSecret && timingSafeEqual(headerSecret, secret)) {
+    return true;
+  }
+
+  const url = new URL(request.url);
+  const querySecret = url.searchParams.get("secret") || "";
+  return Boolean(querySecret) && timingSafeEqual(querySecret, secret);
+}
+
 async function handlePrintfulWebhook(request, env) {
   if (!env.PRINTFUL_WEBHOOK_SECRET) {
     return jsonResponse(
@@ -465,15 +585,19 @@ async function handlePrintfulWebhook(request, env) {
     );
   }
 
-  const url = new URL(request.url);
-  const provided = url.searchParams.get("secret") || "";
-  if (!timingSafeEqual(provided, String(env.PRINTFUL_WEBHOOK_SECRET))) {
+  const rawBody = await request.text();
+  const authorized = await verifyPrintfulWebhookAuth(
+    request,
+    rawBody,
+    String(env.PRINTFUL_WEBHOOK_SECRET)
+  );
+  if (!authorized) {
     return jsonResponse({ error: "Unauthorized webhook." }, 401);
   }
 
   let event;
   try {
-    event = await request.json();
+    event = JSON.parse(rawBody);
   } catch {
     return jsonResponse({ error: "Invalid JSON." }, 400);
   }
@@ -485,9 +609,54 @@ async function handlePrintfulWebhook(request, env) {
   const order = event.data?.order || {};
   const shipment = event.data?.shipment || {};
   const recipient = order.recipient || {};
+  const orderId = order.id ? String(order.id) : null;
+  let targetEmail = recipient.email || null;
+
+  if (env.DB) {
+    if (!orderId) {
+      return jsonResponse({ received: true, ignored: "missing_order_id" }, 200);
+    }
+
+    // Verify this Printful order originated from our checkout Worker and pin recipient email
+    const sessionRow = await env.DB.prepare(
+      "SELECT customer_email FROM processed_sessions WHERE printful_order_id = ? LIMIT 1"
+    )
+      .bind(orderId)
+      .first();
+
+    if (!sessionRow) {
+      console.warn(
+        `[worker] Ignoring package_shipped for unrecognized Printful order ${orderId}`
+      );
+      return jsonResponse({ received: true, ignored: "unknown_order" }, 200);
+    }
+
+    if (sessionRow.customer_email) {
+      targetEmail = sessionRow.customer_email;
+    }
+
+    // Deduplicate shipped emails per (order, tracking number)
+    const dedupKey = `${orderId}:${shipment.tracking_number || "shipped"}`;
+    try {
+      const inserted = await env.DB.prepare(
+        "INSERT OR IGNORE INTO shipped_notifications (dedup_key, printful_order_id) VALUES (?, ?)"
+      )
+        .bind(dedupKey, orderId)
+        .run();
+      if ((inserted?.meta?.changes || 0) === 0) {
+        return jsonResponse({ received: true, duplicate: true }, 200);
+      }
+    } catch (dedupErr) {
+      // Non-fatal if `shipped_notifications` table hasn't been initialized yet
+      console.warn(
+        "[worker] Shipped notification dedup table unavailable:",
+        dedupErr?.message || dedupErr
+      );
+    }
+  }
 
   await sendCustomerShippedEmail(env, {
-    email: recipient.email,
+    email: targetEmail,
     name: recipient.name,
     carrier: shipment.carrier || shipment.service,
     trackingNumber: shipment.tracking_number,
@@ -507,16 +676,7 @@ const worker = {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return jsonResponse(
-        {
-          ok: true,
-          printfulConfirmOrders:
-            String(env.PRINTFUL_CONFIRM_ORDERS || "false").toLowerCase() === "true",
-          hasDb: Boolean(env.DB),
-        },
-        200,
-        corsHeaders
-      );
+      return jsonResponse({ ok: true }, 200, corsHeaders);
     }
 
     if (request.method === "GET" && url.pathname === "/stock") {

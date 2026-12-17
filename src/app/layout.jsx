@@ -1,6 +1,7 @@
 import { Michroma } from "next/font/google";
 import localFont from "next/font/local";
 import { CartProvider } from "@/components/CartProvider";
+import { PageTransitionProvider } from "@/components/PageTransition";
 import "./globals.css";
 
 const michroma = Michroma({
@@ -18,13 +19,16 @@ const emotionEngine = localFont({
 export const metadata = {
   title: "ppl",
   description: "ppl climbing",
+  referrer: "strict-origin-when-cross-origin",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className={`${michroma.className} ${emotionEngine.variable}`}>
-        <CartProvider>{children}</CartProvider>
+        <PageTransitionProvider>
+          <CartProvider>{children}</CartProvider>
+        </PageTransitionProvider>
       </body>
     </html>
   );

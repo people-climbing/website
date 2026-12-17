@@ -3,7 +3,7 @@
 import { useRef, useState, useMemo, useEffect, useCallback } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Text3D, Center } from "@react-three/drei";
-import { useRouter } from "next/navigation";
+import { usePageTransition } from "@/components/PageTransition";
 
 const menuOptions = [
   // { label: "about", route: "/about" },
@@ -13,7 +13,7 @@ const menuOptions = [
 ];
 
 export default function AsciiMenu() {
-  const router = useRouter();
+  const { navigate } = usePageTransition();
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -64,7 +64,7 @@ export default function AsciiMenu() {
             isHovered={hoveredIndex === index}
             onHover={() => setHoveredIndex(index)}
             onUnhover={() => setHoveredIndex(null)}
-            onClick={() => router.push(option.route)}
+            onClick={() => navigate(option.route)}
           />
         ))}
       </group>
@@ -187,7 +187,7 @@ function MenuItem({
         }}
         onClick={(e) => {
           e.stopPropagation();
-          onClick();
+          onClick(e);
         }}
       >
         <boxGeometry args={hitbox} />

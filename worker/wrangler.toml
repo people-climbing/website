@@ -3,7 +3,8 @@ main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 [vars]
-ALLOWED_ORIGINS = "https://pplclimb.ing,https://www.pplclimb.ing,http://localhost:1337"
+# Override ALLOWED_ORIGINS in `.dev.vars` (with http://localhost:1337) for local `wrangler dev`.
+ALLOWED_ORIGINS = "https://pplclimb.ing,https://www.pplclimb.ing"
 SITE_ORIGIN = "https://pplclimb.ing"
 PRINTFUL_STORE_ID = "19208112"
 # Keep "false" while testing so Printful creates free draft orders instead of charging/printing.

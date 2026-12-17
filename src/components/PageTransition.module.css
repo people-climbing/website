@@ -1,0 +1,154 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  pointer-events: none;
+  filter: none;
+  text-shadow: none;
+}
+
+.overlay * {
+  filter: none;
+  text-shadow: none;
+}
+
+.overlay[data-phase="exiting"] {
+  pointer-events: auto;
+}
+
+/* Dark backdrop + situational accent wash that masks the route swap */
+.veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(0, 0, 0, 0.84) 0%,
+    rgba(0, 0, 0, 0.94) 60%,
+    rgba(0, 0, 0, 0.98) 100%
+  );
+  opacity: 0;
+}
+
+.wash {
+  position: absolute;
+  inset: 0;
+  background: var(--tx-wash, rgba(255, 255, 255, 0.14));
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+
+.holdsStage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.holdItem {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: clamp(7px, 1.15vw, 13.5px);
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation-name: holdTraverse;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes holdTraverse {
+  0% {
+    transform: translate3d(calc(-50% + var(--hold-x, 0vw)), 78vh, 0)
+      scale(var(--hold-scale, 1.1))
+      rotate(var(--hold-rot-start, 0deg));
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.95;
+  }
+  84% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(calc(-50% + var(--hold-x, 0vw)), -84vh, 0)
+      scale(var(--hold-scale, 1.1))
+      rotate(var(--hold-rot-end, 0deg));
+    opacity: 0;
+  }
+}
+
+/* Phase 1: Exit — dark veil + accent wash fade in before route swap */
+.overlay[data-phase="exiting"] .veil {
+  animation: veilIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.overlay[data-phase="exiting"] .wash {
+  animation: washIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Phase 2: Enter — veil + accent wash dissolve to reveal new page */
+.overlay[data-phase="entering"] .veil {
+  animation: veilOut 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.overlay[data-phase="entering"] .wash {
+  animation: washOut 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes veilIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes veilOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes washIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes washOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .holdItem {
+    font-size: clamp(6px, 1.85vw, 10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay {
+    display: none;
+  }
+}

@@ -6,7 +6,7 @@ export const shopItemOrder = [
   "ppl-viz",
   "find-your-own-line",
   "take-it-all-in",
-  "try-harderrr",
+  "try-harder",
 ];
 
 /**
@@ -112,7 +112,7 @@ but oh it can be so sweet`,
   },
   "take-it-all-in": takeItAllInOverride,
   "take-it-all-in-update-back": takeItAllInOverride,
-  "try-harderrr": {
+  "try-harder": {
     artCredit: "designed by @daosyn",
     description: `Q: SHOULD WE CALL IT?
 A: JUST ONE MORE TRY!

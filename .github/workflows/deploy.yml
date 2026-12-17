@@ -28,7 +28,7 @@ jobs:
           PRINTFUL_API_KEY: ${{ secrets.PRINTFUL_API_KEY }}
           NEXT_PUBLIC_CHECKOUT_API_URL: ${{ secrets.NEXT_PUBLIC_CHECKOUT_API_URL }}
         run: |
-          npm i
+          npm ci
           npm run build
       - name: upload artifacts
         id: deployment

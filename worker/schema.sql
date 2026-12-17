@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS processed_sessions (
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Deduplicate Printful shipping notification emails per (order, tracking number)
+CREATE TABLE IF NOT EXISTS shipped_notifications (
+  dedup_key TEXT PRIMARY KEY,
+  printful_order_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- Seed initial self-fulfilled stock (uses INSERT OR IGNORE so re-running schema is safe)
 INSERT OR IGNORE INTO inventory (sku, label, stock)
 VALUES ('find-your-own-line::og-run::l', 'find your own line // og run (L)', 9);

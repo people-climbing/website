@@ -56,8 +56,15 @@ export function getAllPosts() {
  * @returns {Object} Blog post object with metadata and HTML content
  */
 export function getPostBySlug(slug) {
-  const fullPath = path.join(postsDirectory, `${slug}.md`);
-  
+  if (!slug || !/^[a-zA-Z0-9_-]+$/.test(slug)) {
+    return null;
+  }
+
+  const fullPath = path.resolve(postsDirectory, `${slug}.md`);
+  if (!fullPath.startsWith(`${path.resolve(postsDirectory)}${path.sep}`)) {
+    return null;
+  }
+
   // Check if file exists
   if (!fs.existsSync(fullPath)) {
     return null;

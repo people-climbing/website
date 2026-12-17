@@ -65,10 +65,38 @@ export function buildDecrementStockStatement(db, sku, quantity) {
 }
 
 /**
+ * Atomically decrement stock for a self-fulfilled SKU if sufficient stock exists;
+ * if a concurrent checkout race depleted stock, clamps stock to 0 and returns
+ * `{ oversold: true }` so the owner alert can flag the order immediately.
+ */
+export async function decrementStockAtomic(db, sku, quantity) {
+  if (!db) return { oversold: false };
+  const qty = Math.max(1, Number.parseInt(String(quantity), 10) || 1);
+
+  const guarded = await db
+    .prepare(
+      "UPDATE inventory SET stock = stock - ?, updated_at = unixepoch() WHERE sku = ? AND stock >= ?"
+    )
+    .bind(qty, sku, qty)
+    .run();
+
+  if ((guarded?.meta?.changes || 0) > 0) {
+    return { oversold: false };
+  }
+
+  await db
+    .prepare(
+      "UPDATE inventory SET stock = MAX(0, stock - ?), updated_at = unixepoch() WHERE sku = ?"
+    )
+    .bind(qty, sku)
+    .run();
+
+  return { oversold: true };
+}
+
+/**
  * Atomically decrement stock for a self-fulfilled SKU after payment succeeds.
  */
 export async function decrementStock(db, sku, quantity) {
-  const stmt = buildDecrementStockStatement(db, sku, quantity);
-  if (!stmt) return;
-  await stmt.run();
+  await decrementStockAtomic(db, sku, quantity);
 }

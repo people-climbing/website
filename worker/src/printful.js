@@ -1,4 +1,8 @@
 const PRINTFUL_API_BASE = "https://api.printful.com";
+const VARIANT_CACHE_TTL_MS = 2 * 60 * 1000;
+const VARIANT_CACHE_MAX_ENTRIES = 200;
+
+const variantCache = new Map();
 
 function printfulHeaders(env) {
   const headers = {
@@ -19,6 +23,14 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
   const id = Number.parseInt(String(syncVariantId), 10);
   if (!Number.isFinite(id) || id <= 0) {
     throw new Error("Invalid Printful variant ID.");
+  }
+
+  const storeKey = String(env.PRINTFUL_STORE_ID || "").trim();
+  const cacheKey = `${storeKey}:${id}`;
+  const now = Date.now();
+  const cached = variantCache.get(cacheKey);
+  if (cached && now < cached.expiresAt) {
+    return cached.value;
   }
 
   const res = await fetch(`${PRINTFUL_API_BASE}/store/variants/${id}`, {
@@ -49,7 +61,7 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
     (f) => f?.type === "preview" || f?.type?.includes("preview")
   );
 
-  return {
+  const normalized = {
     syncVariantId: variant.id,
     name: product?.name || variant.name || "ppl item",
     size: variant.size || "",
@@ -58,6 +70,17 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
     currency: String(variant.currency || "USD").toLowerCase(),
     image: previewFile?.preview_url || product?.thumbnail_url || null,
   };
+
+  if (variantCache.size >= VARIANT_CACHE_MAX_ENTRIES) {
+    const oldestKey = variantCache.keys().next().value;
+    if (oldestKey !== undefined) variantCache.delete(oldestKey);
+  }
+  variantCache.set(cacheKey, {
+    value: normalized,
+    expiresAt: now + VARIANT_CACHE_TTL_MS,
+  });
+
+  return normalized;
 }
 
 /**

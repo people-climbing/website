@@ -9,9 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { loadStripe } from "@stripe/stripe-js";
 import CartDrawer from "@/components/CartDrawer";
+import { usePageTransition } from "@/components/PageTransition";
 import StarryBackground from "@/components/StarryBackground";
 
 const STORAGE_KEY = "ppl-cart-v1";
@@ -31,7 +32,7 @@ function parseUnitPrice(priceStr) {
 
 export function CartProvider({ children }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { navigate } = usePageTransition();
   const [items, setItems] = useState([]);
   const [hydrated, setHydrated] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -294,7 +295,7 @@ export function CartProvider({ children }) {
     // Preferred path: dark embedded checkout page inside pplclimb.ing
     if (checkoutApiUrl && stripePromise) {
       setIsOpen(false);
-      router.push("/checkout");
+      navigate("/checkout");
       return;
     }
 
@@ -367,7 +368,7 @@ export function CartProvider({ children }) {
     } finally {
       setIsCheckingOut(false);
     }
-  }, [items, isCheckingOut, router, requestCheckoutSession]);
+  }, [items, isCheckingOut, navigate, requestCheckoutSession]);
 
   const value = useMemo(
     () => ({
