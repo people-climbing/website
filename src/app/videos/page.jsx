@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, Suspense, useMemo, useCallback } from "react";
 import { Canvas } from "@react-three/fiber";
-import { useProgress, KeyboardControls, Stars } from "@react-three/drei";
+import { useProgress, KeyboardControls } from "@react-three/drei";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
 
 import modelsConfig from "@/config/models";
@@ -9,16 +9,60 @@ import Camera from "@/components/Camera";
 import Model from "@/components/Model";
 import Overlay from "@/components/Overlay";
 import SiteHeader from "@/components/SiteHeader";
+import { useCart } from "@/components/CartProvider";
 
 import styles from "./page.module.css";
 
-export default function VideoPage() {
+function VideoClock() {
   const [time, setTime] = useState("");
+
+  useEffect(() => {
+    const update = () => {
+      const d = new Date();
+      setTime(
+        d.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        })
+      );
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className={styles.time}>
+      {time.split("").map((ch, idx) => (
+        <span
+          key={idx}
+          className={ch === ":" ? styles.timeColon : styles.timeDigit}
+        >
+          {ch}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export default function VideoPage() {
+  const { isOpen: isCartOpen } = useCart();
   const [selected, setSelected] = useState(null);
   const [keyboardCameraTarget, setKeyboardCameraTarget] = useState(null);
   const [showOverlay, toggleOverlay] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(false);
   const [hash, setHash] = useState(null);
   const { progress } = useProgress();
+
+  useEffect(() => {
+    const handleVisibility = () => setIsTabHidden(document.hidden);
+    handleVisibility();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
 
   const GRID_SIZE = 3;
 
@@ -30,14 +74,6 @@ export default function VideoPage() {
       y: (1 - row) * 0.65,
     };
   };
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const d = new Date();
-      setTime(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     document.body.style.cursor = selected !== null ? "pointer" : "auto";
@@ -71,7 +107,7 @@ export default function VideoPage() {
   ], []);
 
   const handleKeyboardSelection = (direction) => {
-    if (showOverlay) return;
+    if (showOverlay || isCartOpen) return;
     if (selected === null) {
       setSelected(0);
       setKeyboardCameraTarget(getCameraTargetForIndex(0));
@@ -117,22 +153,13 @@ export default function VideoPage() {
   return (
     <KeyboardControls map={map}>
       <main className={styles.main}>
-        <SiteHeader fixed />
+        <SiteHeader fixed showCart />
 
         {/* Persistent UI elements */}
         <div className={styles.selected}>
           {selected !== null && modelsConfig[selected]?.text}
         </div>
-        <div className={styles.time}>
-          {time.split("").map((ch, idx) => (
-            <span
-              key={idx}
-              className={ch === ":" ? styles.timeColon : styles.timeDigit}
-            >
-              {ch}
-            </span>
-          ))}
-        </div>
+        <VideoClock />
 
         {/* Loading Overlay */}
         {progress < 100 && (
@@ -148,26 +175,15 @@ export default function VideoPage() {
         <div className={styles.grid}>
           <Canvas
             dpr={showOverlay ? 1 : [1, 1.5]}
-            frameloop={showOverlay ? "demand" : "always"}
+            frameloop={showOverlay || isTabHidden ? "demand" : "always"}
             performance={{ min: 0.5 }}
-            gl={{ antialias: !showOverlay }}
+            gl={{ alpha: true, antialias: false, powerPreference: "high-performance" }}
           >
             <Suspense fallback={null}>
-              <color attach="background" args={["#000000"]} />
-              
               <Camera
                 mouseDistort
                 targetPointer={keyboardCameraTarget}
                 responsivePortrait
-              />
-              <Stars
-                radius={300}
-                depth={60}
-                count={20000}
-                factor={7}
-                saturation={0}
-                fade
-                speed={0.1}
               />
               
               <ambientLight intensity={0.6} />
@@ -201,7 +217,7 @@ export default function VideoPage() {
               </group>
 
               {!showOverlay && (
-                <EffectComposer>
+                <EffectComposer multisampling={0}>
                   <Bloom 
                     intensity={0.4} 
                     luminanceThreshold={0.9} 
@@ -213,7 +229,7 @@ export default function VideoPage() {
               <KeyboardHandler 
                 onMove={handleKeyboardSelection} 
                 onSelect={() => {
-                  if (!showOverlay && selected !== null) {
+                  if (!showOverlay && !isCartOpen && selected !== null) {
                     setHash(modelsConfig[selected].hash);
                     toggleOverlay(true);
                   }

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useMemo, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -130,13 +130,9 @@ export default function Model({
     }
   }, [overlayOpen]);
 
-  // Ensure all meshes in the scene cast/receive shadows and clear stale SkinnedMesh bounds
-  useMemo(() => {
+  // Clear stale SkinnedMesh bounds so pointer raycasting matches posed meshes
+  useEffect(() => {
     scene.traverse((node) => {
-      if (node.isMesh) {
-        node.castShadow = true;
-        node.receiveShadow = true;
-      }
       if (node.isSkinnedMesh) {
         node.boundingBox = null;
         node.boundingSphere = null;

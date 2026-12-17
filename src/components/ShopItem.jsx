@@ -178,9 +178,11 @@ function renderLinkedText(text, linkClassName) {
   });
 }
 
-// Smooth inertia damping (Lenis-style exponential decay, frame-rate independent)
-const SCROLL_DAMPING = 6.2;
-const WHEEL_MULTIPLIER = 1.15;
+// Spring physics constants for snapping between desktop shirt images
+const SPRING_STIFFNESS = 150;
+const SPRING_DAMPING = 22;
+const WHEEL_STEP_THRESHOLD = 24;
+const WHEEL_LOCK_MS = 280;
 
 /**
  * Cav Empt-inspired product detail view styled in the main shop's starry ASCII theme.
@@ -317,13 +319,24 @@ export default function ShopItem({
   const activeIndexRef = useRef(0);
   const addedTimerRef = useRef(null);
 
-  // Smooth inertia scroll state for the desktop image column
+  // Spring scroll state for the desktop image column
   const scrollStateRef = useRef({
     currentY: 0,
     targetY: 0,
+    velocity: 0,
+    targetIndex: 0,
     rafId: null,
     lastTime: 0,
     running: false,
+  });
+
+  // Wheel gesture state to treat each discrete wheel click or trackpad swipe as one image step
+  const wheelStateRef = useRef({
+    accum: 0,
+    lastDir: 0,
+    lastEventTime: 0,
+    lastAbsDelta: 0,
+    lockedUntil: 0,
   });
 
   const resolvedPalette =
@@ -398,17 +411,32 @@ export default function ShopItem({
     state.lastTime = performance.now();
 
     const step = (now) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - state.lastTime) / 1000));
+      const dt = Math.min(0.032, Math.max(0.001, (now - state.lastTime) / 1000));
       state.lastTime = now;
 
       const maxScroll = Math.max(0, track.scrollHeight - track.clientHeight);
       state.targetY = Math.max(0, Math.min(maxScroll, state.targetY));
 
-      const factor = 1 - Math.exp(-SCROLL_DAMPING * dt);
-      state.currentY += (state.targetY - state.currentY) * factor;
+      const displacement = state.targetY - state.currentY;
+      const accel =
+        displacement * SPRING_STIFFNESS - state.velocity * SPRING_DAMPING;
+      state.velocity += accel * dt;
+      state.currentY += state.velocity * dt;
 
-      if (Math.abs(state.targetY - state.currentY) < 0.35) {
+      if (state.currentY < 0) {
+        state.currentY = 0;
+        if (state.velocity < 0) state.velocity = 0;
+      } else if (state.currentY > maxScroll) {
+        state.currentY = maxScroll;
+        if (state.velocity > 0) state.velocity = 0;
+      }
+
+      if (
+        Math.abs(state.targetY - state.currentY) < 0.4 &&
+        Math.abs(state.velocity) < 4
+      ) {
         state.currentY = state.targetY;
+        state.velocity = 0;
         track.scrollTop = state.currentY;
         syncActiveDesktopImage();
         state.running = false;
@@ -437,14 +465,16 @@ export default function ShopItem({
       const state = scrollStateRef.current;
       if (!state.running) {
         state.currentY = track.scrollTop;
+        state.velocity = 0;
       }
+      state.targetIndex = index;
       state.targetY = Math.max(0, Math.min(maxScroll, centeredTop));
       startInertiaLoop();
     },
     [startInertiaLoop]
   );
 
-  // Smooth inertia wheel scrolling scoped strictly to the desktop shirt image column
+  // Per-click / per-swipe spring-animated image snapping on the desktop shirt column
   useEffect(() => {
     const track = desktopTrackRef.current;
     if (!track || activeImages.length <= 1) return;
@@ -452,6 +482,7 @@ export default function ShopItem({
     const state = scrollStateRef.current;
     state.currentY = track.scrollTop;
     state.targetY = track.scrollTop;
+    state.velocity = 0;
 
     const handleWheel = (event) => {
       if (event.ctrlKey) return;
@@ -463,25 +494,65 @@ export default function ShopItem({
       } else if (event.deltaMode === 2) {
         delta *= track.clientHeight;
       }
+      if (delta === 0) return;
 
-      const maxScroll = Math.max(0, track.scrollHeight - track.clientHeight);
-      if (!state.running) {
-        state.currentY = track.scrollTop;
-        state.targetY = track.scrollTop;
+      const now = performance.now();
+      const dir = delta > 0 ? 1 : -1;
+      const absDelta = Math.abs(delta);
+      const wheel = wheelStateRef.current;
+      const gap = now - wheel.lastEventTime;
+
+      // Immediately unlock when reversing direction
+      if (dir !== wheel.lastDir) {
+        wheel.accum = 0;
+        wheel.lockedUntil = 0;
       }
 
-      state.targetY = Math.max(
+      // Allow rapid discrete mouse-wheel clicks while still absorbing trackpad inertia tails
+      const isFreshDiscreteClick =
+        absDelta >= 48 &&
+        gap >= 80 &&
+        (gap >= 140 || absDelta >= wheel.lastAbsDelta * 0.9);
+
+      wheel.lastEventTime = now;
+      wheel.lastDir = dir;
+      wheel.lastAbsDelta = absDelta;
+
+      if (now < wheel.lockedUntil && !isFreshDiscreteClick) {
+        return;
+      }
+
+      if (gap > 140) {
+        wheel.accum = 0;
+      }
+      wheel.accum += delta;
+
+      if (Math.abs(wheel.accum) < WHEEL_STEP_THRESHOLD) {
+        return;
+      }
+
+      wheel.accum = 0;
+      wheel.lockedUntil = now + WHEEL_LOCK_MS;
+
+      const baseIndex = state.running
+        ? state.targetIndex
+        : activeIndexRef.current;
+      const nextIndex = Math.max(
         0,
-        Math.min(maxScroll, state.targetY + delta * WHEEL_MULTIPLIER)
+        Math.min(activeImages.length - 1, baseIndex + dir)
       );
-      startInertiaLoop();
+      if (nextIndex !== baseIndex || !state.running) {
+        scrollToDesktopImage(nextIndex);
+      }
     };
 
     const handleNativeScroll = () => {
       if (!state.running) {
         state.currentY = track.scrollTop;
         state.targetY = track.scrollTop;
+        state.velocity = 0;
         syncActiveDesktopImage();
+        state.targetIndex = activeIndexRef.current;
       }
     };
 
@@ -496,8 +567,9 @@ export default function ShopItem({
         state.rafId = null;
       }
       state.running = false;
+      state.velocity = 0;
     };
-  }, [activeImages.length, startInertiaLoop, syncActiveDesktopImage]);
+  }, [activeImages.length, scrollToDesktopImage, syncActiveDesktopImage]);
 
   const handleSelectStyle = (nextStyleId) => {
     if (nextStyleId === activeStyle?.id) return;
@@ -513,6 +585,10 @@ export default function ShopItem({
     state.running = false;
     state.currentY = 0;
     state.targetY = 0;
+    state.velocity = 0;
+    state.targetIndex = 0;
+    wheelStateRef.current.accum = 0;
+    wheelStateRef.current.lockedUntil = 0;
     if (desktopTrackRef.current) {
       desktopTrackRef.current.scrollTop = 0;
     }

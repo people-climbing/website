@@ -5,7 +5,6 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { AsciiRenderer } from "@react-three/drei";
 
 import Link from "next/link";
-import Background from "@/components/Background";
 import Camera from "@/components/Camera";
 import AsciiMenu from "@/components/AsciiMenu";
 
@@ -21,7 +20,7 @@ function FrameThrottle({ fps = 24 }) {
     const interval = 1000 / fps;
 
     const tick = (now) => {
-      if (now - last >= interval) {
+      if (!document.hidden && now - last >= interval) {
         last = now;
         invalidate();
       }
@@ -52,19 +51,19 @@ export default function Home() {
           className={styles.backgroundCanvas}
           dpr={1}
           frameloop="demand"
-          gl={{ antialias: false, powerPreference: "high-performance" }}
+          gl={{ alpha: false, antialias: false, powerPreference: "high-performance" }}
         >
           <FrameThrottle fps={24} />
+          <color attach="background" args={["#000000"]} />
           <Suspense fallback={null}>
-            <Background />
             <Camera />
             <AsciiMenu />
           </Suspense>
           <AsciiRenderer
             fgColor="white"
             bgColor="transparent"
-            invert={false}
-            resolution={0.25}
+            invert={true}
+            resolution={0.28}
           />
         </Canvas>
       </div>

@@ -16,7 +16,6 @@ import StarryBackground from "@/components/StarryBackground";
 
 const STORAGE_KEY = "ppl-cart-v1";
 const SIZE_STORAGE_KEY = "ppl-selected-size-v1";
-const STARRY_ROUTES = new Set(["/shop", "/checkout", "/thanks"]);
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
 const stripePromise = stripeKey ? loadStripe(stripeKey) : null;
 const checkoutApiUrl = process.env.NEXT_PUBLIC_CHECKOUT_API_URL
@@ -417,43 +416,37 @@ export function CartProvider({ children }) {
     ]
   );
 
-  const showSharedStars =
-    Boolean(pathname) &&
-    (STARRY_ROUTES.has(pathname) || pathname.startsWith("/shop/"));
-
   return (
     <CartContext.Provider value={value}>
-      {showSharedStars && (
-        <div
-          aria-hidden="true"
+      <div
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 0,
+          background: "#000000",
+          pointerEvents: "none",
+          filter: "none",
+          textShadow: "none",
+        }}
+      >
+        <StarryBackground
           style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 0,
-            background: "#000000",
-            pointerEvents: "none",
+            width: "100%",
+            height: "100%",
+            opacity: 0.78,
             filter: "none",
             textShadow: "none",
           }}
-        >
-          <StarryBackground
-            style={{
-              width: "100%",
-              height: "100%",
-              opacity: 0.78,
-              filter: "none",
-              textShadow: "none",
-            }}
-            ascii
-            starCount={15000}
-            starFactor={6.5}
-            starRadius={80}
-            starDepth={50}
-            starFade={false}
-            resolution={0.22}
-          />
-        </div>
-      )}
+          ascii
+          starCount={1875}
+          starFactor={6.5}
+          starRadius={80}
+          starDepth={50}
+          starFade={false}
+          resolution={0.22}
+        />
+      </div>
       {children}
       {inlineHostCount === 0 && <CartDrawer />}
     </CartContext.Provider>

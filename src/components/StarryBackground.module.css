@@ -1,0 +1,19 @@
+.wrapper {
+  width: 100%;
+  height: 100%;
+  filter: none;
+  text-shadow: none;
+}
+
+.wrapper * {
+  filter: none;
+  text-shadow: none;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: none;
+  text-shadow: none;
+}

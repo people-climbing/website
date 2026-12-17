@@ -51,18 +51,20 @@
 }
 
 .grid {
-  /* width: 100vw;
-  display: grid;
-  grid-template-columns: auto auto auto auto auto;
-  grid-template-rows: auto auto auto auto;
-  gap: 50px; */
   position: fixed;
   left: 0;
   top: 0;
   width: 100%;
   height: 100%;
+  z-index: 1;
   display: block;
-  /* z-index: -1; */
+  filter: none;
+  text-shadow: none;
+}
+
+.grid * {
+  filter: none;
+  text-shadow: none;
 }
 
 .overlay {

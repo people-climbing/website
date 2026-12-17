@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useMemo, useEffect } from "react";
+import { useRef, useState, useMemo, useEffect, useCallback } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Text3D, Center } from "@react-three/drei";
 import { useRouter } from "next/navigation";
@@ -29,6 +29,13 @@ export default function AsciiMenu() {
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
 
+  useEffect(() => {
+    document.body.style.cursor = hoveredIndex !== null ? "pointer" : "auto";
+    return () => {
+      document.body.style.cursor = "auto";
+    };
+  }, [hoveredIndex]);
+
   // Adjust positions based on screen size
   const titlePosition = isMobile ? [0, 1.5, 0] : [-2, 2.5, 0];
   const menuPosition = isMobile ? [0, -1.5, 0] : [3, 0.5, 0];
@@ -41,7 +48,7 @@ export default function AsciiMenu() {
   }
 
   return (
-    <group scale={scale} rotation={[-Math.PI / 3, 0, 0]}>
+    <group scale={scale} rotation={[-Math.PI / 3.6, 0, 0]}>
       {/* Bouncing "ppl..." text */}
       <BouncingText text="ppl..." position={titlePosition} />
 
@@ -53,6 +60,7 @@ export default function AsciiMenu() {
             label={option.label}
             route={option.route}
             position={[0, -index * menuSpacing, 0]}
+            maxHitboxHeight={menuSpacing - 0.12}
             isHovered={hoveredIndex === index}
             onHover={() => setHoveredIndex(index)}
             onUnhover={() => setHoveredIndex(null)}
@@ -61,9 +69,9 @@ export default function AsciiMenu() {
         ))}
       </group>
 
-      <ambientLight intensity={1} />
-      <directionalLight position={[8, 12, 5]} intensity={1} />
-      <pointLight position={[0, 0, 8]} intensity={1} />
+      <ambientLight intensity={0.22} />
+      <directionalLight position={[4, 14, 14]} intensity={2.4} />
+      <pointLight position={[-6, 4, 8]} intensity={0.5} />
     </group>
   );
 }
@@ -84,9 +92,9 @@ function BouncingText({ text, position }) {
   const materialProps = useMemo(() => ({
     color: "#ffffff",
     emissive: "#000000",
-    emissiveIntensity: 0.8,
-    metalness: 0.5,
-    roughness: 0.3,
+    emissiveIntensity: 0,
+    metalness: 0.15,
+    roughness: 0.55,
   }), []);
 
   return (
@@ -95,9 +103,9 @@ function BouncingText({ text, position }) {
         <Text3D
           key={index}
           font="/emotion-engine.json"
-          height={1}
-          curveSegments={4}
-          position={[index - (letters.length * 1.2) / 2, 0, 0]}
+          height={0.55}
+          curveSegments={6}
+          position={[index * 1.08 - (letters.length * 1.2) / 2, 0, 0]}
         >
           {letter}
           <meshStandardMaterial {...materialProps} />
@@ -107,8 +115,38 @@ function BouncingText({ text, position }) {
   );
 }
 
-function MenuItem({ label, position, isHovered, onHover, onUnhover, onClick }) {
+function MenuItem({
+  label,
+  position,
+  maxHitboxHeight,
+  isHovered,
+  onHover,
+  onUnhover,
+  onClick,
+}) {
   const meshRef = useRef();
+  const [hitbox, setHitbox] = useState(() => [
+    Math.max(3.5, label.length * 0.9 + 1.0),
+    Math.min(maxHitboxHeight, 1.3),
+    1.2,
+  ]);
+
+  const handleCentered = useCallback(
+    ({ width, height, depth }) => {
+      if (!width || !height) return;
+      const nextW = width + 1.0;
+      const nextH = Math.min(maxHitboxHeight, Math.max(1.2, height + 0.45));
+      const nextD = Math.max(1.2, depth + 0.6);
+      setHitbox((prev) =>
+        Math.abs(prev[0] - nextW) < 0.02 &&
+        Math.abs(prev[1] - nextH) < 0.02 &&
+        Math.abs(prev[2] - nextD) < 0.02
+          ? prev
+          : [nextW, nextH, nextD]
+      );
+    },
+    [maxHitboxHeight]
+  );
 
   useEffect(() => {
     if (!isHovered && meshRef.current) {
@@ -127,40 +165,53 @@ function MenuItem({ label, position, isHovered, onHover, onUnhover, onClick }) {
   const textMaterial = useMemo(
     () => ({
       color: "#ffffff",
-      emissive: isHovered ? "#ff0000" : "#000000",
-      emissiveIntensity: isHovered ? 1 : 0.8,
-      metalness: 0.5,
-      roughness: 0.3,
+      emissive: isHovered ? "#ffffff" : "#000000",
+      emissiveIntensity: isHovered ? 0.5 : 0,
+      metalness: 0.15,
+      roughness: 0.55,
     }),
     [isHovered]
   );
 
   return (
-    <Center position={position}>
-      <group ref={meshRef} >
-        <Text3D
-          font="/emotion-engine.json"
-          height={1}
-          curveSegments={4}
-          onPointerOver={(e) => {
-            e.stopPropagation();
-            onHover();
-            document.body.style.cursor = "pointer";
-          }}
-          onPointerOut={(e) => {
-            e.stopPropagation();
-            onUnhover();
-            document.body.style.cursor = "auto";
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onClick();
-          }}
-        >
-          {label}
-          <meshStandardMaterial {...textMaterial} />
-        </Text3D>
-      </group>
-    </Center>
+    <group position={position}>
+      {/* Stationary padded hitbox so gaps between letters and hover wobble never drop hover */}
+      <mesh
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          onHover();
+        }}
+        onPointerOut={(e) => {
+          e.stopPropagation();
+          onUnhover();
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick();
+        }}
+      >
+        <boxGeometry args={hitbox} />
+        <meshBasicMaterial
+          colorWrite={false}
+          depthWrite={false}
+          transparent
+          opacity={0}
+        />
+      </mesh>
+
+      <Center onCentered={handleCentered}>
+        <group ref={meshRef}>
+          <Text3D
+            font="/emotion-engine.json"
+            height={0.55}
+            curveSegments={6}
+            letterSpacing={0.08}
+          >
+            {label}
+            <meshStandardMaterial {...textMaterial} />
+          </Text3D>
+        </group>
+      </Center>
+    </group>
   );
 }

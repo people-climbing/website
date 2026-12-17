@@ -13,6 +13,7 @@
   top: 0;
   width: 100%;
   height: 100%;
+  z-index: 1;
   display: block;
   filter: none;
   text-shadow: none;
@@ -45,8 +46,8 @@
 .backgroundCanvas * {
   filter: none;
   text-shadow:
-    0 0 10px rgba(255, 255, 255, 0.6),
-    0 0 22px rgba(255, 255, 255, 0.35);
+    0 0 6px rgba(255, 255, 255, 0.45),
+    0 0 14px rgba(255, 255, 255, 0.22);
 }
 
 .spinnerCanvas {
