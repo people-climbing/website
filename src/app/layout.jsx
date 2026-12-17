@@ -24,8 +24,8 @@ const DEFAULT_OG_IMAGE = "/shirts/printful/template-112237101-back.png";
 export const metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "ppl climbing",
-    template: "%s — ppl climbing",
+    default: "ppl",
+    template: "ppl - %s",
   },
   description: DEFAULT_DESCRIPTION,
   referrer: "strict-origin-when-cross-origin",
@@ -36,7 +36,7 @@ export const metadata = {
     type: "website",
     siteName: "ppl climbing",
     url: SITE_URL,
-    title: "ppl climbing",
+    title: "ppl",
     description: DEFAULT_DESCRIPTION,
     images: [
       {
@@ -49,7 +49,7 @@ export const metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "ppl climbing",
+    title: "ppl",
     description: DEFAULT_DESCRIPTION,
     images: [DEFAULT_OG_IMAGE],
   },

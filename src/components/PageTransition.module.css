@@ -13,7 +13,8 @@
   text-shadow: none;
 }
 
-.overlay[data-phase="exiting"] {
+.overlay[data-phase="exiting"],
+.overlay[data-phase="loading"] {
   pointer-events: auto;
 }
 
@@ -94,6 +95,12 @@
 
 .overlay[data-phase="exiting"] .wash {
   animation: washIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Phase 1.5: Loading — hold veil + wash opaque while MoonBoard holds loop */
+.overlay[data-phase="loading"] .veil,
+.overlay[data-phase="loading"] .wash {
+  opacity: 1;
 }
 
 /* Phase 2: Enter — veil + accent wash dissolve to reveal new page */

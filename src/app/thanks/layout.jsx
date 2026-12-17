@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "order confirmed",
+  title: "thanks",
   description: "thank you for supporting ppl climbing.",
   robots: {
     index: false,

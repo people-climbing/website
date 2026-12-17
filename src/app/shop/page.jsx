@@ -5,7 +5,7 @@ const SHOP_DESCRIPTION =
   "limited-run rock climbing and bouldering graphic tees designed by ppl climbing and guest artists. free us shipping.";
 
 export const metadata = {
-  title: "shop — climbing graphic tees",
+  title: "shop",
   description: SHOP_DESCRIPTION,
   alternates: {
     canonical: "/shop",
@@ -13,12 +13,12 @@ export const metadata = {
   openGraph: {
     type: "website",
     url: "/shop",
-    title: "shop — ppl climbing",
+    title: "ppl - shop",
     description: SHOP_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: "shop — ppl climbing",
+    title: "ppl - shop",
     description: SHOP_DESCRIPTION,
   },
 };

@@ -80,13 +80,14 @@ export async function generateMetadata({ params }) {
   }
 
   const { item } = context;
-  const title = `${item.title} tee`;
+  const upperTitle = item.title.toUpperCase();
+  const fullTitle = `ppl - ${upperTitle}`;
   const description = buildItemMetaDescription(item);
   const previewImages = resolvePreviewImages(item);
   const canonical = `/shop/${item.slug}`;
 
   return {
-    title,
+    title: upperTitle,
     description,
     alternates: {
       canonical,
@@ -94,13 +95,13 @@ export async function generateMetadata({ params }) {
     openGraph: {
       type: "website",
       url: canonical,
-      title: `${item.title} — ppl climbing`,
+      title: fullTitle,
       description,
       ...(previewImages.length > 0 ? { images: previewImages } : {}),
     },
     twitter: {
       card: "summary_large_image",
-      title: `${item.title} — ppl climbing`,
+      title: fullTitle,
       description,
       ...(previewImages.length > 0
         ? { images: [previewImages[0].url] }

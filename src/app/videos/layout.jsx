@@ -2,7 +2,7 @@ const VIDEOS_DESCRIPTION =
   "bouldering and rock climbing video edits from ppl climbing.";
 
 export const metadata = {
-  title: "videos — climbing edits",
+  title: "videos",
   description: VIDEOS_DESCRIPTION,
   alternates: {
     canonical: "/videos",
@@ -10,12 +10,12 @@ export const metadata = {
   openGraph: {
     type: "website",
     url: "/videos",
-    title: "videos — ppl climbing",
+    title: "ppl - videos",
     description: VIDEOS_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: "videos — ppl climbing",
+    title: "ppl - videos",
     description: VIDEOS_DESCRIPTION,
   },
 };

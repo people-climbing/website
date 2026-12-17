@@ -6,6 +6,7 @@ import Link from "next/link";
 import { loadStripe } from "@stripe/stripe-js";
 
 import { useCart } from "@/components/CartProvider";
+import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
 import styles from "./page.module.css";
 
@@ -113,6 +114,10 @@ export default function CheckoutPage() {
     () => items.map((item) => `${item.key}:${item.quantity}`).join("|"),
     [items]
   );
+
+  const isCheckoutLoading =
+    !hydrated || (items.length > 0 && !sdkReady && !sessionError);
+  usePageLoadingLock(isCheckoutLoading, "checkout-stripe");
 
   useEffect(() => {
     if (!hydrated || !cartSignature) return;

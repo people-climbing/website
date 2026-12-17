@@ -8,6 +8,7 @@ import modelsConfig from "@/config/models";
 import Camera from "@/components/Camera";
 import Model from "@/components/Model";
 import Overlay from "@/components/Overlay";
+import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
 import { useCart } from "@/components/CartProvider";
 
@@ -54,7 +55,28 @@ export default function VideoPage() {
   const [showOverlay, toggleOverlay] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(false);
   const [hash, setHash] = useState(null);
-  const { progress } = useProgress();
+  const { active: isLoadingAssets, progress } = useProgress();
+  const [modelsReady, setModelsReady] = useState(
+    () => progress >= 100 && !isLoadingAssets
+  );
+
+  useEffect(() => {
+    if (modelsReady) return;
+    if (progress >= 100 && !isLoadingAssets) {
+      const timer = window.setTimeout(() => {
+        setModelsReady(true);
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [modelsReady, progress, isLoadingAssets]);
+
+  useEffect(() => {
+    if (modelsReady) return;
+    const fallback = window.setTimeout(() => setModelsReady(true), 10000);
+    return () => window.clearTimeout(fallback);
+  }, [modelsReady]);
+
+  usePageLoadingLock(!modelsReady, "videos-models");
 
   useEffect(() => {
     const handleVisibility = () => setIsTabHidden(document.hidden);
@@ -161,17 +183,6 @@ export default function VideoPage() {
         </div>
         <VideoClock />
 
-        {/* Loading Overlay */}
-        {progress < 100 && (
-          <div className={styles.loadingOverlay}>
-            <div className={styles.loadingScreen}>
-              <span className={styles.dot}>.</span>
-              <span className={styles.dot}>.</span>
-              <span className={styles.dot}>.</span>
-            </div>
-          </div>
-        )}
-        
         <div className={styles.grid}>
           <Canvas
             dpr={showOverlay ? 1 : [1, 1.5]}
