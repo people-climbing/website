@@ -34,17 +34,31 @@ function FrameThrottle({ fps = 24 }) {
   return null;
 }
 
+function ResponsiveAsciiRenderer() {
+  const width = useThree((state) => state.size.width);
+  // Slightly higher grid density on narrow phones so ASCII letterforms stay crisp
+  const resolution = width > 0 && width < 600 ? 0.32 : 0.28;
+
+  return (
+    <AsciiRenderer
+      fgColor="white"
+      bgColor="transparent"
+      invert={true}
+      resolution={resolution}
+    />
+  );
+}
+
 export default function Home() {
   return (
     <main className={styles.main}>
       <div className={styles.grid}>
-        <div className={styles.mobileMenu}>
-          <h1 className={styles.mobileTitle}>ppl</h1>
-          <nav className={styles.nav}>
-            {/* <Link href="/about" className={styles.navLink}>about</Link> */}
-            <Link href="/videos" className={styles.navLink}>videos</Link>
-            {/* <Link href="/blog" className={styles.navLink}>blog</Link> */}
-            <Link href="/shop" className={styles.navLink}>shop</Link>
+        {/* Semantic / screen-reader navigation mirrors the interactive 3D ASCII menu */}
+        <div className={styles.srOnlyNav}>
+          <h1>ppl climbing</h1>
+          <nav aria-label="Primary">
+            <Link href="/videos">videos</Link>
+            <Link href="/shop">shop</Link>
           </nav>
         </div>
         <Canvas
@@ -59,12 +73,7 @@ export default function Home() {
             <Camera />
             <AsciiMenu />
           </Suspense>
-          <AsciiRenderer
-            fgColor="white"
-            bgColor="transparent"
-            invert={true}
-            resolution={0.28}
-          />
+          <ResponsiveAsciiRenderer />
         </Canvas>
       </div>
     </main>

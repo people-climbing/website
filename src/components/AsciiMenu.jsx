@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useMemo, useEffect, useCallback } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Text3D, Center } from "@react-three/drei";
 import { usePageTransition } from "@/components/PageTransition";
 
@@ -15,19 +15,10 @@ const menuOptions = [
 export default function AsciiMenu() {
   const { navigate } = usePageTransition();
   const [hoveredIndex, setHoveredIndex] = useState(null);
-  const [isMobile, setIsMobile] = useState(false);
+  const size = useThree((state) => state.size);
+  const viewport = useThree((state) => state.viewport);
 
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(
-        window.innerWidth < 768 ||
-        window.matchMedia("(orientation: portrait)").matches
-      );
-    };
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  const isMobile = size.width < 768 || size.width < size.height;
 
   useEffect(() => {
     document.body.style.cursor = hoveredIndex !== null ? "pointer" : "auto";
@@ -36,21 +27,28 @@ export default function AsciiMenu() {
     };
   }, [hoveredIndex]);
 
-  // Adjust positions based on screen size
-  const titlePosition = isMobile ? [0, 1.5, 0] : [-2, 2.5, 0];
-  const menuPosition = isMobile ? [0, -1.5, 0] : [3, 0.5, 0];
-  const menuSpacing = isMobile ? 1.2 : 1.5;
-  const scale = isMobile ? 0.6 : 1;
-
-  // Hide menu on mobile/portrait viewports
-  if (isMobile) {
-    return null;
-  }
+  // Desktop: classic staggered layout. Mobile/portrait: centered vertical stack
+  // dynamically fitted to the actual 3D viewport frustum so nothing clips.
+  const titlePosition = isMobile ? [0, 2.25, 0] : [-2, 2.5, 0];
+  const menuPosition = isMobile ? [0, -0.55, 0] : [3, 0.5, 0];
+  const menuSpacing = isMobile ? 2.0 : 1.5;
+  const scale = isMobile
+    ? Math.min(
+        1.05,
+        (viewport.width * 0.82) / 6.4,
+        (viewport.height * 0.72) / 7.2
+      )
+    : Math.min(1, (viewport.width * 0.88) / 14.2);
 
   return (
     <group scale={scale} rotation={[-Math.PI / 3.6, 0, 0]}>
       {/* Bouncing "ppl..." text */}
-      <BouncingText text="ppl..." position={titlePosition} />
+      <BouncingText
+        text="ppl..."
+        position={titlePosition}
+        centered={isMobile}
+        amplitude={isMobile ? 0.5 : 0.75}
+      />
 
       {/* Menu options */}
       <group position={menuPosition}>
@@ -76,7 +74,7 @@ export default function AsciiMenu() {
   );
 }
 
-function BouncingText({ text, position }) {
+function BouncingText({ text, position, centered = false, amplitude = 0.75 }) {
   const groupRef = useRef();
   const letters = useMemo(() => text.split(""), [text]);
 
@@ -84,7 +82,7 @@ function BouncingText({ text, position }) {
     if (groupRef.current) {
       const time = clock.getElapsedTime();
       groupRef.current.children.forEach((child, i) => {
-        child.position.y = Math.sin(time * 3 + i * 1) * 0.75;
+        child.position.y = Math.sin(time * 3 + i * 1) * amplitude;
       });
     }
   });
@@ -97,6 +95,11 @@ function BouncingText({ text, position }) {
     roughness: 0.55,
   }), []);
 
+  const step = 1.08;
+  const xOffset = centered
+    ? -((letters.length - 1) * step) / 2 - 0.35
+    : -(letters.length * 1.2) / 2;
+
   return (
     <group ref={groupRef} position={position}>
       {letters.map((letter, index) => (
@@ -105,7 +108,7 @@ function BouncingText({ text, position }) {
           font="/emotion-engine.json"
           height={0.55}
           curveSegments={6}
-          position={[index * 1.08 - (letters.length * 1.2) / 2, 0, 0]}
+          position={[index * step + xOffset, 0, 0]}
         >
           {letter}
           <meshStandardMaterial {...materialProps} />

@@ -5,6 +5,11 @@ import { printfulOverrides } from "@/config/shop";
 const PRINTFUL_API_BASE = "https://api.printful.com";
 const MOCKUP_PUBLIC_DIR = path.join(process.cwd(), "public/shirts/printful");
 const CACHE_META_PATH = path.join(MOCKUP_PUBLIC_DIR, ".cache-meta.json");
+const BUILD_CATALOG_CACHE_PATH = path.join(
+  process.cwd(),
+  ".next/cache/ppl-printful-catalog.json"
+);
+const BUILD_CATALOG_CACHE_TTL_MS = 30 * 1000;
 const CATALOG_CACHE_TTL_MS =
   process.env.NODE_ENV === "production" ? 5 * 60 * 1000 : 60 * 1000;
 
@@ -947,26 +952,125 @@ function inspectImageCache({
   };
 }
 
+let sharpLoader = null;
+async function getSharp() {
+  if (!sharpLoader) {
+    sharpLoader = import("sharp")
+      .then((mod) => mod?.default || mod)
+      .catch(() => null);
+  }
+  return sharpLoader;
+}
+
 /**
- * Assemble the final `images[]` array from locally cached PNGs, falling back
- * to Printful's store preview URL if mockup generation wasn't available yet.
+ * Ensure a compressed `.webp` sibling exists alongside a cached Printful `.png`
+ * mockup (typically ~85% smaller for faster mobile/LCP loads while keeping the
+ * `.png` intact for OpenGraph/social previews).
  */
-function buildImageList(syncProduct, plan) {
+async function ensureWebpSibling(pngPath, webpPath) {
+  let tmpPath = null;
+  try {
+    if (fs.existsSync(webpPath)) {
+      const pngStat = fs.statSync(pngPath);
+      const webpStat = fs.statSync(webpPath);
+      if (webpStat.mtimeMs >= pngStat.mtimeMs && webpStat.size > 0) {
+        return true;
+      }
+    }
+    const sharp = await getSharp();
+    if (!sharp) return false;
+    tmpPath = `${webpPath}.${process.pid}.${Math.random()
+      .toString(36)
+      .slice(2)}.tmp`;
+    await sharp(pngPath).webp({ quality: 84, effort: 4 }).toFile(tmpPath);
+    fs.renameSync(tmpPath, webpPath);
+    tmpPath = null;
+    return fs.existsSync(webpPath);
+  } catch {
+    if (tmpPath && fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+    return fs.existsSync(webpPath);
+  }
+}
+
+function readBuildCatalogCache() {
+  if (process.env.NODE_ENV !== "production") return null;
+  try {
+    if (!fs.existsSync(BUILD_CATALOG_CACHE_PATH)) return null;
+    const raw = JSON.parse(fs.readFileSync(BUILD_CATALOG_CACHE_PATH, "utf8"));
+    if (
+      raw &&
+      Array.isArray(raw.items) &&
+      raw.items.length > 0 &&
+      typeof raw.cachedAt === "number" &&
+      Date.now() - raw.cachedAt < BUILD_CATALOG_CACHE_TTL_MS
+    ) {
+      return raw.items;
+    }
+  } catch {
+    // Ignore stale or partially written cache
+  }
+  return null;
+}
+
+function writeBuildCatalogCache(items) {
+  if (process.env.NODE_ENV !== "production" || !Array.isArray(items) || items.length === 0) {
+    return;
+  }
+  let tmpPath = null;
+  try {
+    fs.mkdirSync(path.dirname(BUILD_CATALOG_CACHE_PATH), { recursive: true });
+    tmpPath = `${BUILD_CATALOG_CACHE_PATH}.${process.pid}.${Math.random()
+      .toString(36)
+      .slice(2)}.tmp`;
+    fs.writeFileSync(
+      tmpPath,
+      JSON.stringify({ cachedAt: Date.now(), items })
+    );
+    fs.renameSync(tmpPath, BUILD_CATALOG_CACHE_PATH);
+    tmpPath = null;
+  } catch {
+    if (tmpPath && fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+}
+
+/**
+ * Assemble the final `images[]` array from locally cached PNGs (preferring
+ * compressed WebP siblings for page rendering while preserving PNG `ogSrc` for
+ * social previews), falling back to Printful's store preview URL if needed.
+ */
+async function buildImageList(syncProduct, plan) {
   const title = (syncProduct?.name || "printful item").toLowerCase();
   const images = [];
 
   for (const placement of plan.wantedPlacements) {
-    const filename = `${plan.cacheKey}-${placement}.png`;
-    const localPath = path.join(MOCKUP_PUBLIC_DIR, filename);
-    if (fs.existsSync(localPath)) {
-      const publicSrc = `/shirts/printful/${filename}`;
+    const pngFilename = `${plan.cacheKey}-${placement}.png`;
+    const pngPath = path.join(MOCKUP_PUBLIC_DIR, pngFilename);
+    if (fs.existsSync(pngPath)) {
+      const webpFilename = `${plan.cacheKey}-${placement}.webp`;
+      const webpPath = path.join(MOCKUP_PUBLIC_DIR, webpFilename);
+      const hasWebp = await ensureWebpSibling(pngPath, webpPath);
+      const pngSrc = `/shirts/printful/${pngFilename}`;
+      const renderSrc = hasWebp ? `/shirts/printful/${webpFilename}` : pngSrc;
       images.push({
-        href: publicSrc,
-        src: publicSrc,
-        shopSrc: publicSrc,
+        href: renderSrc,
+        src: renderSrc,
+        shopSrc: renderSrc,
+        ogSrc: pngSrc,
         width: 1000,
         height: 1000,
-        alt: `${title} ${placement}`,
+        alt: `${title} climbing graphic tee — ${placement} view`,
       });
     }
   }
@@ -981,9 +1085,10 @@ function buildImageList(syncProduct, plan) {
         href: src,
         src,
         shopSrc: src,
+        ogSrc: src,
         width: previewFile?.width || 1000,
         height: previewFile?.height || 1000,
-        alt: `${title} front`,
+        alt: `${title} climbing graphic tee — front view`,
       });
     }
   }
@@ -1228,7 +1333,7 @@ async function fetchPrintfulShopItems(token) {
         }
       }
 
-      const images = buildImageList(syncProduct, imagePlan);
+      const images = await buildImageList(syncProduct, imagePlan);
       if (images.length === 0) continue;
 
       rawEntries.push({
@@ -1372,6 +1477,14 @@ export async function getPrintfulShopItems() {
     return state.cachedItems;
   }
 
+  const diskCached = readBuildCatalogCache();
+  if (diskCached) {
+    state.cachedItems = diskCached;
+    state.cachedAt = now;
+    state.cacheExpiresAt = now + CATALOG_CACHE_TTL_MS;
+    return diskCached;
+  }
+
   const generalCooldownMs = getCooldownRemainingMs("general");
   if (generalCooldownMs > 0 && state.cachedItems) {
     console.warn(
@@ -1390,6 +1503,7 @@ export async function getPrintfulShopItems() {
       const doneAt = Date.now();
       state.cachedItems = fresh;
       state.cachedAt = doneAt;
+      writeBuildCatalogCache(fresh);
 
       // If any item fell back to a remote preview while the mockup bucket was
       // cooling down, expire the catalog cache right after the mockup cooldown ends.

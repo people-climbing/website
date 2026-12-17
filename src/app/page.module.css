@@ -39,6 +39,7 @@
   width: 100%;
   height: 100%;
   z-index: 1;
+  touch-action: manipulation;
   filter: none;
   text-shadow: none;
 }
@@ -60,53 +61,16 @@
   pointer-events: auto;
 }
 
-.mobileMenu {
-  display: none;
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 10;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.mobileTitle {
-  font-size: 5rem;
-  margin-bottom: 3rem;
-  letter-spacing: 0.2em;
-  position: relative;
-  z-index: 11;
-}
-
-.nav {
-  display: none;
-  gap: 1.5rem;
-  z-index: 10;
-  pointer-events: auto;
-}
-
-.navLink {
-  font-size: 1.2rem;
-  color: #fff;
-  text-decoration: none;
-  padding: 0.5rem 1rem;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-radius: 4px;
-  transition: all 0.3s ease;
-  text-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
-  filter: blur(0.5px);
-  -webkit-filter: blur(0.5px);
-  background: rgba(0, 0, 0, 0.3);
-}
-
-.navLink:hover {
-  border-color: rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.1);
-  text-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+.srOnlyNav {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 768px), (orientation: portrait) {
@@ -116,25 +80,5 @@
 
   .spinnerCanvas {
     display: none !important;
-  }
-
-  .mobileMenu {
-    display: flex;
-    pointer-events: auto;
-  }
-
-  .nav {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    width: 80%;
-    align-items: center;
-  }
-
-  .navLink {
-    font-size: 1.8rem;
-    padding: 1rem 2rem;
-    width: 100%;
-    text-align: center;
   }
 }
