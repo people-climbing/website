@@ -12,7 +12,11 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
-import { SHOP_PALETTES, shopItemOrder } from "@/config/shop";
+import {
+  SHOP_PALETTES,
+  getShopItemPalette,
+  shopItemOrder,
+} from "@/config/shop";
 import styles from "./PageTransition.module.css";
 
 const EXIT_DURATION_MS = 320;
@@ -66,7 +70,7 @@ function resolveTransitionPalette(targetPath) {
     if (slug) {
       const orderedIdx = shopItemOrder.indexOf(slug);
       const idx = orderedIdx !== -1 ? orderedIdx : hashSlugToIndex(slug);
-      return SHOP_PALETTES[idx % SHOP_PALETTES.length];
+      return getShopItemPalette(slug, idx);
     }
   }
   if (path === "/videos") {

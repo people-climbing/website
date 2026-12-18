@@ -10,7 +10,7 @@ import AsciiAura from "@/components/AsciiAura";
 import CartDrawer from "@/components/CartDrawer";
 import { useCart } from "@/components/CartProvider";
 import SiteHeader from "@/components/SiteHeader";
-import { SHOP_PALETTES } from "@/config/shop";
+import { getShopItemPalette } from "@/config/shop";
 import styles from "./ShopItem.module.css";
 
 const DEFAULT_SIZES = [
@@ -340,7 +340,7 @@ export default function ShopItem({
   });
 
   const resolvedPalette =
-    palette || SHOP_PALETTES[itemIndex % SHOP_PALETTES.length];
+    palette || getShopItemPalette(item, itemIndex);
   const isAvailable =
     styleAvailable && sizeOptions.some((opt) => opt.available);
 
@@ -672,7 +672,7 @@ export default function ShopItem({
     <div
       className={styles.page}
       style={{
-        "--accent-color": resolvedPalette.ascii,
+        "--accent-color": resolvedPalette.accent || resolvedPalette.ascii,
         "--wash-color": resolvedPalette.wash,
       }}
     >

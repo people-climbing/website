@@ -1,7 +1,7 @@
 import {
   shopItemOrder,
   staticShopItems,
-  SHOP_PALETTES,
+  getShopItemPalette,
 } from "@/config/shop";
 import { getPrintfulShopItems } from "@/lib/printful";
 
@@ -50,7 +50,7 @@ export async function getCatalogItemContext(slug) {
     item: allItems[index],
     index,
     totalItems: count,
-    palette: SHOP_PALETTES[index % SHOP_PALETTES.length],
+    palette: getShopItemPalette(allItems[index], index),
     prevItem: { slug: prev.slug, title: prev.title },
     nextItem: { slug: next.slug, title: next.title },
   };

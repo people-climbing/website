@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { SHOP_PALETTES } from "@/config/shop";
+import { getShopItemPalette } from "@/config/shop";
 import AsciiAura from "@/components/AsciiAura";
 import SiteHeader from "@/components/SiteHeader";
 import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
@@ -74,7 +74,7 @@ export default function ShopGrid({ catalogItems = [] }) {
       catalogItems.map((item, idx) => {
         const primaryImg = item.images[0];
         const hoverImg = item.images[1] || primaryImg;
-        const palette = SHOP_PALETTES[idx % SHOP_PALETTES.length];
+        const palette = getShopItemPalette(item, idx);
 
         return {
           id: item.slug,

@@ -27,11 +27,17 @@ export const staticShopItems = [];
  * - `printMethod`: override auto-detected print method (`"dtg"`, `"dtf"`, `"screenprinted"`, `"embroidered"`, etc.)
  * - `sizingInfo`: full override for the blank + print info line
  * - `extraStyles`: array of self-fulfilled style tabs appended to the item's cut switcher
+ * - `palette`: custom theme colors `{ wash, ascii, accent? }` for hover/ambient aura, page transitions, and UI accents
  * - `mockupOptionGroup`: Printful mockup style category (`"Flat"`, `"Ghost"`, etc.)
  * - `productTemplateId`: explicit Printful Product Template ID
  */
 const takeItAllInOverride = {
   artCredit: "designed by @daosyn",
+  palette: {
+    wash: "rgba(32, 32, 36, 0.22)",
+    ascii: "#686870",
+    accent: "#c8c8ce",
+  },
   description: `{3}{B} - Sorcery
 Surveil 2, then draw three cards. You lose 2 life.
 Foretell {1}{B}
@@ -42,6 +48,10 @@ Foretell {1}{B}
 export const printfulOverrides = {
   "find-your-own-line": {
     artCredit: "designed by @wizzy.starman",
+    palette: {
+      wash: "rgba(115, 198, 222, 0.22)",
+      ascii: "#a8d8e8",
+    },
     descriptionLink: {
       label: "seven goblins",
       href: "https://www.youtube.com/watch?v=3soCEJipSlM",
@@ -103,6 +113,10 @@ whenever difficulties arose concerning their journey, they just thought of the d
   },
   "ppl-viz": {
     artCredit: "designed by @ocutor",
+    palette: {
+      wash: "rgba(97, 168, 42, 0.22)",
+      ascii: "#89d448",
+    },
     description: `I N T E R N E T  C O N N E C T I O N
 
 anyone remember the good ol' days of winamp?
@@ -114,6 +128,10 @@ but oh it can be so sweet`,
   "take-it-all-in-update-back": takeItAllInOverride,
   "try-harder": {
     artCredit: "designed by @daosyn",
+    palette: {
+      wash: "rgba(212, 112, 62, 0.22)",
+      ascii: "#e0905e",
+    },
     description: `Q: SHOULD WE CALL IT?
 A: JUST ONE MORE TRY!
 
@@ -122,7 +140,8 @@ an homage to a. savage's artwork for his band parquet court's critically-acclaim
 };
 
 /**
- * Shared hover/accent palettes used across the main shop grid and item detail pages.
+ * Fallback hover/accent palettes for items that don't specify a custom `palette`
+ * in `printfulOverrides`.
  */
 export const SHOP_PALETTES = [
   { wash: "rgba(215, 90, 80, 0.22)", ascii: "#d9928b" },
@@ -134,3 +153,25 @@ export const SHOP_PALETTES = [
   { wash: "rgba(210, 125, 80, 0.22)", ascii: "#d6a082" },
   { wash: "rgba(90, 185, 165, 0.20)", ascii: "#8ecdc0" },
 ];
+
+/**
+ * Resolve the theme palette for a shop item (or slug), preferring any custom
+ * `palette` configured in `printfulOverrides` and falling back to `SHOP_PALETTES`.
+ */
+export function getShopItemPalette(itemOrSlug, fallbackIndex = 0) {
+  const custom =
+    typeof itemOrSlug === "string"
+      ? printfulOverrides[itemOrSlug]?.palette
+      : itemOrSlug?.palette || printfulOverrides[itemOrSlug?.slug]?.palette;
+  const base =
+    custom ||
+    SHOP_PALETTES[
+      ((fallbackIndex % SHOP_PALETTES.length) + SHOP_PALETTES.length) %
+        SHOP_PALETTES.length
+    ];
+  return {
+    wash: base.wash,
+    ascii: base.ascii,
+    accent: base.accent || base.ascii,
+  };
+}
