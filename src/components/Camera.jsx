@@ -68,7 +68,8 @@ export default function Camera({
 
     // Slightly drift the camera to create a soft lens warp feeling.
     const targetX = desiredX * effectiveDistortion;
-    const targetY = baseY + desiredY * (effectiveDistortion * 0.55);
+    const verticalFactor = isPortrait ? 0.35 : 0.55;
+    const targetY = baseY + desiredY * (effectiveDistortion * verticalFactor);
     const targetZ = baseZ + Math.abs(desiredX) * 0.35;
 
     cam.position.x += (targetX - cam.position.x) * alpha;

@@ -98,6 +98,10 @@ export default function VideoPage() {
     const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
     const apply = (matches) => {
       setIsMobile(matches);
+      if (matches) {
+        // Own camera target on mobile so raw pointerdown coords never jerk the camera
+        setKeyboardCameraTarget((prev) => prev || { x: 0, y: 0 });
+      }
     };
     const rafId = requestAnimationFrame(() => apply(mq.matches));
     const handleChange = (e) => apply(e.matches);
@@ -166,12 +170,14 @@ export default function VideoPage() {
   ], []);
 
   const stepSelection = useCallback(
-    (direction) => {
+    (direction, { moveCamera = true } = {}) => {
       if (showOverlay || isCartOpen) return;
       setSelected((prev) => {
         const current = prev === null ? 0 : prev;
         if (prev === null) {
-          setKeyboardCameraTarget(getCameraTargetForIndex(0));
+          if (moveCamera) {
+            setKeyboardCameraTarget(getCameraTargetForIndex(0));
+          }
           return 0;
         }
         const row = Math.floor(current / GRID_SIZE);
@@ -187,7 +193,9 @@ export default function VideoPage() {
 
         const newIndex = newRow * GRID_SIZE + newCol;
         if (newIndex < modelsConfig.length) {
-          setKeyboardCameraTarget(getCameraTargetForIndex(newIndex));
+          if (moveCamera) {
+            setKeyboardCameraTarget(getCameraTargetForIndex(newIndex));
+          }
           return newIndex;
         }
         return current;
@@ -198,11 +206,7 @@ export default function VideoPage() {
 
   const handleMobileSwipeHover = useCallback((idx) => {
     mobileGestureRef.current.hoveredDuringSwipe = true;
-    setSelected((prev) => {
-      if (prev === idx) return prev;
-      setKeyboardCameraTarget(getCameraTargetForIndex(idx));
-      return idx;
-    });
+    setSelected((prev) => (prev === idx ? prev : idx));
   }, []);
 
   const handleGridPointerDownCapture = useCallback(
@@ -227,6 +231,8 @@ export default function VideoPage() {
     (e) => {
       const g = mobileGestureRef.current;
       if (!isMobile || !g.active || g.pointerId !== e.pointerId) return;
+      const stepDx = e.clientX - g.lastX;
+      const stepDy = e.clientY - g.lastY;
       g.lastX = e.clientX;
       g.lastY = e.clientY;
       if (!isSwipingRef.current) {
@@ -237,9 +243,14 @@ export default function VideoPage() {
       if (isSwipingRef.current) {
         const w = window.innerWidth || 1;
         const h = window.innerHeight || 1;
-        const nx = (e.clientX / w) * 2 - 1;
-        const ny = -((e.clientY / h) * 2 - 1);
-        setKeyboardCameraTarget({ x: nx, y: ny });
+        // Apply smooth relative finger delta instead of jumping to absolute screen coords
+        setKeyboardCameraTarget((prev) => {
+          const base = prev || { x: 0, y: 0 };
+          return {
+            x: Math.max(-1, Math.min(1, base.x + stepDx / (w * 0.45))),
+            y: Math.max(-1, Math.min(1, base.y - stepDy / (h * 0.45))),
+          };
+        });
       }
     },
     [isMobile]
@@ -264,12 +275,12 @@ export default function VideoPage() {
 
       if (wasSwiping) {
         suppressNextClickRef.current = true;
-        // Directional swipe in empty space (no model hovered directly) -> step selection
+        // Directional swipe in empty space -> step selection without snapping camera back
         if (!hoveredDuringSwipe && dist >= 32) {
           if (Math.abs(dx) >= Math.abs(dy)) {
-            stepSelection(dx > 0 ? "right" : "left");
+            stepSelection(dx > 0 ? "right" : "left", { moveCamera: false });
           } else {
-            stepSelection(dy > 0 ? "down" : "up");
+            stepSelection(dy > 0 ? "down" : "up", { moveCamera: false });
           }
         }
       }
