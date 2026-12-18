@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { AsciiRenderer } from "@react-three/drei";
 import ScrollingBannerText from "./ScrollingBannerText";
@@ -9,11 +9,16 @@ import styles from "./Overlay.module.css";
 const MOBILE_MEDIA_QUERY = "(max-width: 768px), (pointer: coarse)";
 
 export default function Overlay({ hash, onClose }) {
+  const mountedAtRef = useRef(0);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined"
       ? window.matchMedia(MOBILE_MEDIA_QUERY).matches
       : false
   );
+
+  useEffect(() => {
+    mountedAtRef.current = performance.now();
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
@@ -22,6 +27,12 @@ export default function Overlay({ hash, onClose }) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  const handleBackdropClick = () => {
+    // Ignore trailing ghost clicks from the tap that opened the overlay
+    if (performance.now() - mountedAtRef.current < 250) return;
+    onClose();
+  };
+
   const embedSrc = hash
     ? isMobile
       ? `https://www.youtube.com/embed/${hash}?autoplay=1&playsinline=0&rel=0`
@@ -29,7 +40,7 @@ export default function Overlay({ hash, onClose }) {
     : null;
 
   return (
-    <div onClick={onClose} className={styles.overlay}>
+    <div onClick={handleBackdropClick} className={styles.overlay}>
       {embedSrc ? (
         <>
           <div

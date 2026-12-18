@@ -126,8 +126,8 @@
   }
 
   .selected {
-    bottom: 42px;
+    bottom: 14px;
     left: 14px;
-    right: 14px;
+    right: auto;
   }
 }
