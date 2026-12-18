@@ -35,10 +35,12 @@ export default function Camera({
 
   const baseY = 12 * distanceScale;
   const baseZ = 12 * distanceScale;
+  // Scale portrait camera swing proportionally with pull-back distance so the
+  // angular swoop and roll feel close to desktop without clipping side columns.
   const effectiveDistortion = isPortrait
-    ? distortionStrength * 0.35
+    ? distortionStrength * 0.8 * Math.min(1.35, distanceScale)
     : distortionStrength;
-  const effectiveRoll = isPortrait ? rollStrength * 0.35 : rollStrength;
+  const effectiveRoll = isPortrait ? rollStrength * 0.85 : rollStrength;
 
   useEffect(() => {
     const cam = cameraRef.current;

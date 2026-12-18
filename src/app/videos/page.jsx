@@ -98,10 +98,6 @@ export default function VideoPage() {
     const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
     const apply = (matches) => {
       setIsMobile(matches);
-      if (matches) {
-        setSelected((prev) => (prev === null ? 0 : prev));
-        setKeyboardCameraTarget((prev) => prev || getCameraTargetForIndex(0));
-      }
     };
     const rafId = requestAnimationFrame(() => apply(mq.matches));
     const handleChange = (e) => apply(e.matches);
@@ -238,6 +234,13 @@ export default function VideoPage() {
           isSwipingRef.current = true;
         }
       }
+      if (isSwipingRef.current) {
+        const w = window.innerWidth || 1;
+        const h = window.innerHeight || 1;
+        const nx = (e.clientX / w) * 2 - 1;
+        const ny = -((e.clientY / h) * 2 - 1);
+        setKeyboardCameraTarget({ x: nx, y: ny });
+      }
     },
     [isMobile]
   );
@@ -280,10 +283,9 @@ export default function VideoPage() {
       suppressNextClickRef.current = false;
       return;
     }
-    const activeIdx = selected !== null ? selected : 0;
-    const target = modelsConfig[activeIdx];
+    if (selected === null) return;
+    const target = modelsConfig[selected];
     if (target) {
-      setSelected(activeIdx);
       setHash(target.hash);
       toggleOverlay(true);
     }
@@ -302,12 +304,6 @@ export default function VideoPage() {
     if (!isMobile) {
       setSelected(null);
       setKeyboardCameraTarget(null);
-    } else {
-      setSelected((prev) => {
-        const next = prev !== null ? prev : 0;
-        setKeyboardCameraTarget(getCameraTargetForIndex(next));
-        return next;
-      });
     }
   }, [isMobile]);
 
@@ -327,6 +323,14 @@ export default function VideoPage() {
     <KeyboardControls map={map}>
       <main className={styles.main}>
         <SiteHeader fixed showCart />
+
+        {!showOverlay && (
+          <p className={styles.mobileHint} aria-hidden="true">
+            swipe to select
+            <br />
+            tap to play selected
+          </p>
+        )}
 
         {/* Persistent UI elements */}
         <div className={styles.selected}>

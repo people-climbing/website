@@ -103,9 +103,33 @@
   text-shadow: 0 0 30px rgba(255, 255, 255, 0.5);
 }
 
+.mobileHint {
+  display: none;
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .grid {
     touch-action: none;
+  }
+
+  .mobileHint {
+    display: block;
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    margin: 0;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.55;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.52);
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+    filter: none;
+    text-shadow: none;
   }
 }
 
