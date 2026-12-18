@@ -90,11 +90,11 @@
 
 /* Phase 1: Exit — dark veil + accent wash fade in before route swap */
 .overlay[data-phase="exiting"] .veil {
-  animation: veilIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: veilIn 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .overlay[data-phase="exiting"] .wash {
-  animation: washIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: washIn 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Phase 1.5: Loading — hold veil + wash opaque while MoonBoard holds loop */
@@ -105,11 +105,11 @@
 
 /* Phase 2: Enter — veil + accent wash dissolve to reveal new page */
 .overlay[data-phase="entering"] .veil {
-  animation: veilOut 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: veilOut 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .overlay[data-phase="entering"] .wash {
-  animation: washOut 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: washOut 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes veilIn {

@@ -130,9 +130,13 @@ export default function Model({
     }
   }, [overlayOpen]);
 
-  // Clear stale SkinnedMesh bounds so pointer raycasting matches posed meshes
+  // Enable self-shadowing & floor shadows and clear stale SkinnedMesh bounds
   useEffect(() => {
     scene.traverse((node) => {
+      if (node.isMesh) {
+        node.castShadow = true;
+        node.receiveShadow = true;
+      }
       if (node.isSkinnedMesh) {
         node.boundingBox = null;
         node.boundingSphere = null;

@@ -2,7 +2,8 @@
 import { useEffect, useState, Suspense, useMemo, useCallback } from "react";
 import { Canvas } from "@react-three/fiber";
 import { useProgress, KeyboardControls } from "@react-three/drei";
-import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 
 import modelsConfig from "@/config/models";
 import Camera from "@/components/Camera";
@@ -185,6 +186,7 @@ export default function VideoPage() {
 
         <div className={styles.grid}>
           <Canvas
+            shadows
             dpr={showOverlay ? 1 : [1, 1.5]}
             frameloop={showOverlay || isTabHidden ? "demand" : "always"}
             performance={{ min: 0.5 }}
@@ -197,18 +199,30 @@ export default function VideoPage() {
                 responsivePortrait
               />
               
-              <ambientLight intensity={0.6} />
-              
-              <directionalLight 
-                position={[5, 10, 5]} 
-                intensity={1.2} 
+              {/* Side-raking key light + ACES Filmic tone mapping for rich saturation and head shading */}
+              <ambientLight intensity={0.12} />
+              <hemisphereLight args={["#cfd8eb", "#0b0a12", 0.2]} />
+
+              <directionalLight
+                position={[10, 6.5, 9]}
+                intensity={1.55}
+                castShadow
+                shadow-mapSize={[1024, 1024]}
+                shadow-camera-near={2}
+                shadow-camera-far={38}
+                shadow-camera-left={-11.5}
+                shadow-camera-right={11.5}
+                shadow-camera-top={11.5}
+                shadow-camera-bottom={-11.5}
+                shadow-bias={-0.0004}
+                shadow-normalBias={0.035}
               />
-              
-              <spotLight 
-                position={[-5, 8, -5]} 
-                intensity={1} 
-                angle={0.3} 
-                penumbra={1} 
+
+              {/* Subtle low cool rim light so silhouettes separate cleanly without blowing out head tops */}
+              <directionalLight
+                position={[-9, 3.5, -8]}
+                intensity={0.65}
+                color="#8fb4ff"
               />
 
               <group position={[0, 0, 0]}>
@@ -231,9 +245,10 @@ export default function VideoPage() {
                 <EffectComposer multisampling={0}>
                   <Bloom 
                     intensity={0.4} 
-                    luminanceThreshold={0.9} 
+                    luminanceThreshold={1.15} 
                     mipmapBlur 
                   />
+                  <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
                 </EffectComposer>
               )}
 

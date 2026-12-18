@@ -15,11 +15,11 @@ import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
 import { SHOP_PALETTES, shopItemOrder } from "@/config/shop";
 import styles from "./PageTransition.module.css";
 
-const EXIT_DURATION_MS = 235;
-const ENTER_DURATION_MS = 350;
-const LOOP_WAVE_INTERVAL_MS = 360;
-const WAVE_LIFETIME_MS = 700;
-const ROUTE_SLOW_LOOP_DELAY_MS = 290;
+const EXIT_DURATION_MS = 320;
+const ENTER_DURATION_MS = 560;
+const LOOP_WAVE_INTERVAL_MS = 570;
+const WAVE_LIFETIME_MS = 1050;
+const ROUTE_SLOW_LOOP_DELAY_MS = 420;
 const MAX_LOADING_WAIT_MS = 12000;
 
 const DEFAULT_PALETTE = {
@@ -107,8 +107,8 @@ function buildTransitionHolds(compact = false) {
       scale,
       rotStart: `${rotStart}deg`,
       rotEnd: `${rotStart + rotDrift}deg`,
-      delayMs: compact ? idx * 80 : idx * 95,
-      durationMs: compact ? 300 : 390,
+      delayMs: compact ? idx * 160 : idx * 190,
+      durationMs: compact ? 420 : 520,
     };
   });
 }
