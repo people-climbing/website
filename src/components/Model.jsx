@@ -91,6 +91,9 @@ export default function Model({
   toggleOverlay,
   overlayOpen,
   isSelected,
+  isMobile = false,
+  isSwipingRef = null,
+  onMobileSwipeHover = null,
 }) {
   const hoverGroupRef = useRef();
   const danceRef = useRef();
@@ -162,12 +165,26 @@ export default function Model({
   const baseRotationY = model.relativeRotationY ?? 0;
 
   const handlePointerOver = (e) => {
+    if (isMobile) {
+      if (isSwipingRef?.current) {
+        e.stopPropagation();
+        onMobileSwipeHover?.(idx);
+      }
+      return;
+    }
     e.stopPropagation();
     isHoveredRef.current = true;
     select(idx);
   };
 
+  const handlePointerMove = (e) => {
+    if (!isMobile || !isSwipingRef?.current) return;
+    e.stopPropagation();
+    onMobileSwipeHover?.(idx);
+  };
+
   const handlePointerOut = (e) => {
+    if (isMobile) return;
     e.stopPropagation();
     const stillInside = e.intersections?.some((hit) => {
       let obj = hit.object;
@@ -190,11 +207,13 @@ export default function Model({
   };
 
   const handlePointerDown = (e) => {
+    if (isMobile) return;
     e.stopPropagation();
     pointerDownRef.current = { x: e.clientX, y: e.clientY };
   };
 
   const handlePointerUp = (e) => {
+    if (isMobile) return;
     e.stopPropagation();
     const start = pointerDownRef.current;
     pointerDownRef.current = null;
@@ -340,6 +359,7 @@ export default function Model({
       <group
         ref={hoverGroupRef}
         onPointerOver={handlePointerOver}
+        onPointerMove={handlePointerMove}
         onPointerOut={handlePointerOut}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}

@@ -103,6 +103,12 @@
   text-shadow: 0 0 30px rgba(255, 255, 255, 0.5);
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  .grid {
+    touch-action: none;
+  }
+}
+
 @media (max-width: 768px) {
   .main {
     padding: 4.5rem 1rem 5.5rem;

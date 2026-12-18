@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useState, Suspense, useMemo, useCallback } from "react";
+import {
+  useEffect,
+  useState,
+  Suspense,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
 import { Canvas } from "@react-three/fiber";
 import { useProgress, KeyboardControls } from "@react-three/drei";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
@@ -49,8 +56,21 @@ function VideoClock() {
   );
 }
 
+const MOBILE_MEDIA_QUERY = "(max-width: 768px), (pointer: coarse)";
+const GRID_SIZE = 3;
+
+function getCameraTargetForIndex(index) {
+  const row = Math.floor(index / GRID_SIZE);
+  const col = index % GRID_SIZE;
+  return {
+    x: (col - 1) * 0.7,
+    y: (1 - row) * 0.65,
+  };
+}
+
 export default function VideoPage() {
   const { isOpen: isCartOpen } = useCart();
+  const [isMobile, setIsMobile] = useState(false);
   const [selected, setSelected] = useState(null);
   const [keyboardCameraTarget, setKeyboardCameraTarget] = useState(null);
   const [showOverlay, toggleOverlay] = useState(false);
@@ -60,6 +80,36 @@ export default function VideoPage() {
   const [modelsReady, setModelsReady] = useState(
     () => progress >= 100 && !isLoadingAssets
   );
+
+  // Mobile gesture state: drag/swipe highlights models, tap anywhere opens selected
+  const isSwipingRef = useRef(false);
+  const mobileGestureRef = useRef({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    hoveredDuringSwipe: false,
+  });
+
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const apply = (matches) => {
+      setIsMobile(matches);
+      if (matches) {
+        setSelected((prev) => (prev === null ? 0 : prev));
+        setKeyboardCameraTarget((prev) => prev || getCameraTargetForIndex(0));
+      }
+    };
+    const rafId = requestAnimationFrame(() => apply(mq.matches));
+    const handleChange = (e) => apply(e.matches);
+    mq.addEventListener("change", handleChange);
+    return () => {
+      cancelAnimationFrame(rafId);
+      mq.removeEventListener("change", handleChange);
+    };
+  }, []);
 
   useEffect(() => {
     if (modelsReady) return;
@@ -87,24 +137,13 @@ export default function VideoPage() {
       document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
 
-  const GRID_SIZE = 3;
-
-  const getCameraTargetForIndex = (index) => {
-    const row = Math.floor(index / GRID_SIZE);
-    const col = index % GRID_SIZE;
-    return {
-      x: (col - 1) * 0.7,
-      y: (1 - row) * 0.65,
-    };
-  };
-
   useEffect(() => {
     document.body.style.cursor = selected !== null ? "pointer" : "auto";
   }, [selected]);
 
-  // Return camera sway control to the mouse when the pointer actually moves
+  // On desktop, return camera sway control to the mouse when the pointer moves
   useEffect(() => {
-    if (!keyboardCameraTarget) return;
+    if (!keyboardCameraTarget || isMobile) return;
     let startX = null;
     let startY = null;
     const handlePointerMove = (e) => {
@@ -119,7 +158,7 @@ export default function VideoPage() {
     };
     window.addEventListener("pointermove", handlePointerMove);
     return () => window.removeEventListener("pointermove", handlePointerMove);
-  }, [keyboardCameraTarget]);
+  }, [keyboardCameraTarget, isMobile]);
 
   const map = useMemo(() => [
     { name: "up", keys: ["ArrowUp", "w", "W"] },
@@ -129,37 +168,139 @@ export default function VideoPage() {
     { name: "enter", keys: ["Enter", " "] },
   ], []);
 
-  const handleKeyboardSelection = (direction) => {
-    if (showOverlay || isCartOpen) return;
-    if (selected === null) {
-      setSelected(0);
-      setKeyboardCameraTarget(getCameraTargetForIndex(0));
-      return;
-    }
-    const row = Math.floor(selected / GRID_SIZE);
-    const col = selected % GRID_SIZE;
+  const stepSelection = useCallback(
+    (direction) => {
+      if (showOverlay || isCartOpen) return;
+      setSelected((prev) => {
+        const current = prev === null ? 0 : prev;
+        if (prev === null) {
+          setKeyboardCameraTarget(getCameraTargetForIndex(0));
+          return 0;
+        }
+        const row = Math.floor(current / GRID_SIZE);
+        const col = current % GRID_SIZE;
 
-    let newRow = row;
-    let newCol = col;
+        let newRow = row;
+        let newCol = col;
 
-    if (direction === "up") newRow = Math.max(0, row - 1);
-    if (direction === "down") newRow = Math.min(GRID_SIZE - 1, row + 1);
-    if (direction === "left") newCol = Math.max(0, col - 1);
-    if (direction === "right") newCol = Math.min(GRID_SIZE - 1, col + 1);
+        if (direction === "up") newRow = Math.max(0, row - 1);
+        if (direction === "down") newRow = Math.min(GRID_SIZE - 1, row + 1);
+        if (direction === "left") newCol = Math.max(0, col - 1);
+        if (direction === "right") newCol = Math.min(GRID_SIZE - 1, col + 1);
 
-    const newIndex = newRow * GRID_SIZE + newCol;
-    if (newIndex < modelsConfig.length) {
-      setSelected(newIndex);
-      setKeyboardCameraTarget(getCameraTargetForIndex(newIndex));
-    }
-  };
+        const newIndex = newRow * GRID_SIZE + newCol;
+        if (newIndex < modelsConfig.length) {
+          setKeyboardCameraTarget(getCameraTargetForIndex(newIndex));
+          return newIndex;
+        }
+        return current;
+      });
+    },
+    [showOverlay, isCartOpen]
+  );
+
+  const handleMobileSwipeHover = useCallback((idx) => {
+    mobileGestureRef.current.hoveredDuringSwipe = true;
+    setSelected((prev) => {
+      if (prev === idx) return prev;
+      setKeyboardCameraTarget(getCameraTargetForIndex(idx));
+      return idx;
+    });
+  }, []);
+
+  const handleGridPointerDownCapture = useCallback(
+    (e) => {
+      if (!isMobile || showOverlay || isCartOpen) return;
+      isSwipingRef.current = false;
+      mobileGestureRef.current = {
+        active: true,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        hoveredDuringSwipe: false,
+      };
+    },
+    [isMobile, showOverlay, isCartOpen]
+  );
+
+  const handleGridPointerMoveCapture = useCallback(
+    (e) => {
+      const g = mobileGestureRef.current;
+      if (!isMobile || !g.active || g.pointerId !== e.pointerId) return;
+      g.lastX = e.clientX;
+      g.lastY = e.clientY;
+      if (!isSwipingRef.current) {
+        if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 10) {
+          isSwipingRef.current = true;
+        }
+      }
+    },
+    [isMobile]
+  );
+
+  const handleGridPointerUpCapture = useCallback(
+    (e) => {
+      const g = mobileGestureRef.current;
+      if (!isMobile || !g.active || g.pointerId !== e.pointerId) return;
+
+      const dx = e.clientX - g.startX;
+      const dy = e.clientY - g.startY;
+      const dist = Math.hypot(dx, dy);
+      const wasSwiping = isSwipingRef.current;
+      const hoveredDuringSwipe = g.hoveredDuringSwipe;
+
+      g.active = false;
+      g.pointerId = null;
+      isSwipingRef.current = false;
+
+      if (showOverlay || isCartOpen) return;
+
+      // Tap anywhere -> open the currently selected model
+      if (!wasSwiping && dist <= 14) {
+        const activeIdx = selected !== null ? selected : 0;
+        const target = modelsConfig[activeIdx];
+        if (target) {
+          setSelected(activeIdx);
+          setHash(target.hash);
+          toggleOverlay(true);
+        }
+        return;
+      }
+
+      // Directional swipe in empty space (no model hovered directly) -> step selection
+      if (!hoveredDuringSwipe && dist >= 32) {
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          stepSelection(dx > 0 ? "right" : "left");
+        } else {
+          stepSelection(dy > 0 ? "down" : "up");
+        }
+      }
+    },
+    [isMobile, showOverlay, isCartOpen, selected, stepSelection]
+  );
+
+  const handleGridPointerCancelCapture = useCallback(() => {
+    mobileGestureRef.current.active = false;
+    mobileGestureRef.current.pointerId = null;
+    isSwipingRef.current = false;
+  }, []);
 
   const handleOverlayClose = useCallback(() => {
     toggleOverlay(false);
     setHash(null);
-    setSelected(null);
-    setKeyboardCameraTarget(null);
-  }, []);
+    if (!isMobile) {
+      setSelected(null);
+      setKeyboardCameraTarget(null);
+    } else {
+      setSelected((prev) => {
+        const next = prev !== null ? prev : 0;
+        setKeyboardCameraTarget(getCameraTargetForIndex(next));
+        return next;
+      });
+    }
+  }, [isMobile]);
 
   // Allow closing the video overlay with Escape
   useEffect(() => {
@@ -184,7 +325,13 @@ export default function VideoPage() {
         </div>
         <VideoClock />
 
-        <div className={styles.grid}>
+        <div
+          className={styles.grid}
+          onPointerDownCapture={handleGridPointerDownCapture}
+          onPointerMoveCapture={handleGridPointerMoveCapture}
+          onPointerUpCapture={handleGridPointerUpCapture}
+          onPointerCancelCapture={handleGridPointerCancelCapture}
+        >
           <Canvas
             shadows
             dpr={showOverlay ? 1 : [1, 1.5]}
@@ -237,6 +384,9 @@ export default function VideoPage() {
                     setHash={setHash}
                     overlayOpen={showOverlay}
                     isSelected={selected === idx}
+                    isMobile={isMobile}
+                    isSwipingRef={isSwipingRef}
+                    onMobileSwipeHover={handleMobileSwipeHover}
                   />
                 ))}
               </group>
@@ -253,7 +403,7 @@ export default function VideoPage() {
               )}
 
               <KeyboardHandler 
-                onMove={handleKeyboardSelection} 
+                onMove={stepSelection} 
                 onSelect={() => {
                   if (!showOverlay && !isCartOpen && selected !== null) {
                     setHash(modelsConfig[selected].hash);
