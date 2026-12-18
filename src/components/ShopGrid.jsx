@@ -53,11 +53,11 @@ function ItemRing({ pathId, ringText }) {
         <defs>
           <path
             id={pathId}
-            d="M 120, 120 m -88, 0 a 88,88 0 1,1 176,0 a 88,88 0 1,1 -176,0"
+            d="M 120, 120 m -94, 0 a 94,94 0 1,1 188,0 a 94,94 0 1,1 -188,0"
           />
         </defs>
-        <circle cx="120" cy="120" r="112" className={styles.outerRing} />
-        <circle cx="120" cy="120" r="80" className={styles.innerRing} />
+        <circle cx="120" cy="120" r="114" className={styles.outerRing} />
+        <circle cx="120" cy="120" r="86" className={styles.innerRing} />
         <text className={styles.ringText}>
           <textPath href={`#${pathId}`} startOffset="25%" textAnchor="middle">
             {ringText}
