@@ -40,5 +40,17 @@
     "templateId": 112237101,
     "templateUpdatedAt": 1797538729,
     "optionGroup": "Flat"
+  },
+  "template-112352078": {
+    "source": "v2-template",
+    "templateId": 112352078,
+    "templateUpdatedAt": 1797726940,
+    "optionGroup": "Flat"
+  },
+  "template-112352900": {
+    "source": "v2-template",
+    "templateId": 112352900,
+    "templateUpdatedAt": 1797728451,
+    "optionGroup": "Flat"
   }
 }
