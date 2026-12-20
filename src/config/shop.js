@@ -133,9 +133,13 @@ but oh it can be so sweet`,
       ascii: "#e0905e",
     },
     description: `Q: SHOULD WE CALL IT?
-A: JUST ONE MORE TRY!
+A: JUST ONE MORE GO!
 
-an homage to a. savage's artwork for his band parquet court's critically-acclaimed album, wide awake!`,
+an homage to a. savage's artwork for his band parquet court's critically-acclaimed album, wide awake!
+
+keep trying!
+learn from your mistakes!
+and just try a little bit harder!`,
   },
 };
 
