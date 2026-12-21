@@ -29,14 +29,20 @@ export default function AsciiMenu() {
 
   // Desktop: classic staggered layout. Mobile/portrait: centered vertical stack
   // dynamically fitted to the actual 3D viewport frustum so nothing clips.
-  const titlePosition = isMobile ? [0, 2.25, 0] : [-2, 2.5, 0];
-  const menuPosition = isMobile ? [0, -0.55, 0] : [3, 0.5, 0];
-  const menuSpacing = isMobile ? 2.0 : 1.5;
+  const isExpandedMobileMenu = menuOptions.length > 2;
+  const titlePosition = isMobile
+    ? [0, isExpandedMobileMenu ? 2.75 : 2.25, 0]
+    : [-2, 2.5, 0];
+  const menuPosition = isMobile
+    ? [0, isExpandedMobileMenu ? 0.25 : -0.55, 0]
+    : [3, 0.5, 0];
+  const menuSpacing = isMobile ? (isExpandedMobileMenu ? 1.85 : 2.0) : 1.5;
   const scale = isMobile
     ? Math.min(
-        1.05,
+        isExpandedMobileMenu ? 1.0 : 1.05,
         (viewport.width * 0.82) / 6.4,
-        (viewport.height * 0.72) / 7.2
+        (viewport.height * (isExpandedMobileMenu ? 0.74 : 0.72)) /
+          (isExpandedMobileMenu ? 8.5 : 7.2)
       )
     : Math.min(1, (viewport.width * 0.88) / 14.2);
 

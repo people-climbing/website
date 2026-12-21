@@ -58,6 +58,7 @@ export default function Home() {
           <h1>ppl climbing</h1>
           <nav aria-label="Primary">
             <Link href="/videos">videos</Link>
+            {/* <Link href="/blog">blog</Link> */}
             <Link href="/shop">shop</Link>
           </nav>
         </div>

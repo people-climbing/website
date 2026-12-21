@@ -301,7 +301,7 @@ export default function CheckoutPage() {
 
   return (
     <div className={styles.page}>
-      <SiteHeader />
+      <SiteHeader mobileGlass />
 
       <main className={styles.main}>
         {!hydrated ? (

@@ -1,9 +1,8 @@
-import Link from "next/link";
-import { getPostBySlug, getAllPosts } from "@/lib/blog";
 import { notFound } from "next/navigation";
-import BlogBackground from "@/components/BlogBackground";
-import styles from "./page.module.css";
-import StarryBackground from "@/components/StarryBackground";
+import BlogPost from "@/components/BlogPost";
+import { getAllPosts, getPostContext } from "@/lib/blog";
+
+const SITE_URL = "https://pplclimb.ing";
 
 export function generateStaticParams() {
   const posts = getAllPosts();
@@ -12,39 +11,96 @@ export function generateStaticParams() {
   }));
 }
 
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const context = getPostContext(slug);
+
+  if (!context) {
+    return {
+      title: "post not found",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const { post } = context;
+  const upperTitle = post.title.toUpperCase();
+  const fullTitle = `ppl - ${upperTitle}`;
+  const description =
+    post.excerpt || `${post.title} — field notes from ppl climbing.`;
+  const canonical = `/blog/${post.slug}`;
+
+  return {
+    title: upperTitle,
+    description,
+    alternates: {
+      canonical,
+    },
+    openGraph: {
+      type: "article",
+      url: canonical,
+      title: fullTitle,
+      description,
+      ...(post.date ? { publishedTime: post.date } : {}),
+      ...(post.author ? { authors: [post.author] } : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: fullTitle,
+      description,
+    },
+  };
+}
+
+function buildBlogPostJsonLd(post) {
+  const url = `${SITE_URL}/blog/${post.slug}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: post.title,
+    description: post.excerpt || post.title,
+    url,
+    ...(post.date ? { datePublished: post.date } : {}),
+    ...(post.author
+      ? {
+          author: {
+            "@type": "Person",
+            name: post.author,
+          },
+        }
+      : {}),
+    publisher: {
+      "@type": "Organization",
+      name: "ppl climbing",
+      url: SITE_URL,
+    },
+  };
+}
+
 export default async function BlogPostPage({ params }) {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const context = getPostContext(slug);
 
-  if (!post) {
+  if (!context) {
     notFound();
   }
 
+  const jsonLd = buildBlogPostJsonLd(context.post);
+
   return (
-    <main className={styles.main}>
-      <BlogBackground className={styles.backgroundCanvas} />
-      <div className={styles.container}>
-        <article className={styles.article}>
-          <header className={styles.header}>
-            <h1 className={styles.title}>{post.title}</h1>
-            <div className={styles.meta}>
-              {post.author && <span className={styles.author}>{post.author}</span>}
-              <time className={styles.date}>{post.date}</time>
-            </div>
-          </header>
-
-          <div 
-            className={styles.content}
-            dangerouslySetInnerHTML={{ __html: post.content }}
-          />
-        </article>
-
-        <nav className={styles.nav}>
-          <Link href="/blog" className={styles.link}>
-            ← back
-          </Link>
-        </nav>
-      </div>
-    </main>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <BlogPost
+        post={context.post}
+        postIndex={context.index}
+        totalPosts={context.totalPosts}
+        prevPost={context.prevPost}
+        nextPost={context.nextPost}
+      />
+    </>
   );
 }

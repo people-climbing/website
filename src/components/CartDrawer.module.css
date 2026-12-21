@@ -45,30 +45,6 @@
   animation: none;
 }
 
-/* Inline cart mode: overlays the ShopItem infoPanel directly in place */
-.inlineBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 55;
-  background: rgba(0, 0, 0, 0.25);
-}
-
-.inlineDrawer {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  transform: translateY(-50%);
-  width: 100%;
-  min-height: 100%;
-  max-height: calc(100dvh - 130px);
-  z-index: 65;
-  border-radius: 4px;
-  background: rgba(5, 5, 5, 0.94);
-  border-color: var(--accent-color, rgba(255, 255, 255, 0.22));
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
-}
-
 .header {
   display: flex;
   align-items: center;
@@ -334,33 +310,12 @@
 
 @media (max-width: 850px) {
   .backdrop {
-    padding: 10px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
     align-items: flex-end;
   }
 
   .drawer {
     width: 100%;
     max-height: calc(100dvh - 20px);
-  }
-
-  .inlineBackdrop {
-    z-index: 290;
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-  }
-
-  .inlineDrawer {
-    position: fixed;
-    top: auto;
-    bottom: 10px;
-    left: 10px;
-    right: 10px;
-    transform: none;
-    width: auto;
-    min-height: 0;
-    max-height: calc(100dvh - 80px);
-    z-index: 300;
-    border-radius: 6px;
   }
 }

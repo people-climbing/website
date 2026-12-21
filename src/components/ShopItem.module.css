@@ -201,7 +201,7 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Static vertically centered right info panel (Cav Empt anatomy) + inline cart host */
+/* Static vertically centered right info panel (Cav Empt anatomy) */
 .infoPanelStage {
   position: relative;
   flex: 0 0 auto;
@@ -213,8 +213,10 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-height: calc(100dvh - 130px);
-  overflow-y: auto;
+  height: min(500px, calc(100dvh - 140px));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   padding: 20px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.74);
@@ -225,6 +227,7 @@
 }
 
 .heading {
+  flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -251,8 +254,36 @@
   white-space: nowrap;
 }
 
-.description {
+.descriptionScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   margin-top: 12px;
+  padding-right: 6px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.descriptionScroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.descriptionScroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.descriptionScroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+}
+
+.description {
+  flex: 0 0 auto;
+  margin: auto 0;
   font-size: 13px;
   line-height: 1.5;
   letter-spacing: 0.05em;
@@ -285,10 +316,17 @@
 }
 
 .itemMeta {
-  margin-top: 6px;
+  flex: 0 0 auto;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
+}
+
+.itemMeta p {
+  margin: 0;
 }
 
 .artCredit {
@@ -315,12 +353,13 @@
 
 /* Iconic Cav Empt 2x2 bordered actions grid */
 .actions {
+  flex: 0 0 auto;
   position: relative;
   width: 100%;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
 .sizeGroup {
@@ -567,38 +606,15 @@
 }
 
 .panelMeta {
-  margin-top: 14px;
+  flex: 0 0 auto;
+  margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   font-size: 12px;
   letter-spacing: 0.08em;
-}
-
-.cartButton {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.68);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.cartButtonActive {
-  color: var(--accent-color, #ffffff);
-}
-
-.cartButton:hover {
-  color: #ffffff;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .counter {
@@ -613,33 +629,32 @@
 .sizeOption:focus-visible,
 .atcButton:focus-visible,
 .paginationLink:focus-visible,
-.cartButton:focus-visible,
 .mobileArrow:focus-visible,
 .mobileDot:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 2px;
 }
 
-/* Mobile Cav Empt layout: frosted top header, swipeable gallery, frosted bottom panel */
+/* Mobile Cav Empt layout: swipeable gallery above fixed-height bottom panel & bottom nav */
 @media (max-width: 850px) {
   .page {
-    height: auto;
+    height: 100dvh;
     min-height: 100dvh;
-    overflow: visible;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
   }
 
   .ambientAuraAnchor {
     left: 50vw;
-    top: 38vh;
+    top: 34vh;
   }
 
   .productDetail {
-    flex: 1;
-    height: auto;
-    min-height: 100dvh;
-    padding: 64px 0 0;
+    flex: 1 1 0;
+    height: 100dvh;
+    min-height: 0;
+    padding: 10px 0 calc(76px + env(safe-area-inset-bottom, 0px));
     gap: 0;
     flex-direction: column;
     align-items: stretch;
@@ -652,8 +667,8 @@
 
   .mobileGallery {
     position: relative;
-    flex: 1 1 auto;
-    min-height: min(92vw, 48dvh);
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -678,19 +693,20 @@
   .mobileSlide {
     flex: 0 0 100%;
     width: 100%;
+    height: 100%;
     scroll-snap-align: center;
     scroll-snap-stop: always;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px 36px 28px;
+    padding: 8px 36px 24px;
   }
 
   .mobileImage {
     width: 100%;
-    height: auto;
+    height: 100%;
     max-width: min(86vw, 420px);
-    max-height: 46dvh;
+    max-height: 100%;
     object-fit: contain;
     display: block;
   }
@@ -752,20 +768,27 @@
   }
 
   .infoPanelStage {
+    flex: 0 0 auto;
     width: calc(100% - 20px);
     max-width: none;
-    margin: 6px 10px 10px;
+    margin: 6px 10px 0;
   }
 
   .infoPanel {
     width: 100%;
     max-width: none;
-    max-height: none;
-    overflow: visible;
+    height: clamp(340px, 50dvh, 415px);
+    overflow: hidden;
     margin: 0;
     padding: 14px;
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.58);
+  }
+
+  .sizeGroup,
+  .atcButton,
+  .paginationLink {
+    height: 38px;
   }
 
   .title,
@@ -773,8 +796,26 @@
     font-size: 16px;
   }
 
-  .description {
+  .descriptionScroll {
     margin-top: 8px;
+  }
+
+  .description {
     font-size: 12px;
+  }
+
+  .itemMeta {
+    margin-top: 8px;
+    padding-top: 8px;
+    gap: 4px;
+  }
+
+  .actions {
+    margin-top: 10px;
+  }
+
+  .panelMeta {
+    margin-top: 10px;
+    padding-top: 8px;
   }
 }

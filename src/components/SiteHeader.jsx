@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
@@ -7,13 +8,14 @@ import PplTrioLogo from "@/components/PplTrioLogo";
 import styles from "./SiteHeader.module.css";
 
 const NAV_ITEMS = [
-  { href: "/shop", label: "SHOP" },
   { href: "/videos", label: "VIDEOS" },
+  // { href: "/blog", label: "BLOG" },
+  { href: "/shop", label: "SHOP" },
 ];
 
 /**
- * Shared top navigation bar with the ASCII "p p l" trio mark on the left
- * and normalized uppercase links on the right.
+ * Shared navigation bar: top-aligned inline links on desktop, flipped to a
+ * thumb-zone bottom bar on mobile with a full-screen glowing overlay menu.
  */
 export default function SiteHeader({
   fixed = false,
@@ -22,49 +24,184 @@ export default function SiteHeader({
   showCart = false,
 }) {
   const pathname = usePathname();
-  const { totalCount, isOpen, toggleCart } = useCart();
+  const { totalCount, isOpen: isCartOpen, toggleCart } = useCart();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close mobile menu on route change
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      setMenuOpen(false);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [pathname]);
+
+  // Close mobile menu when cart opens
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      setMenuOpen(false);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isCartOpen]);
+
+  // Close mobile menu on Escape or when resizing back to desktop
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+
+    const mq = window.matchMedia("(min-width: 851px)");
+    const handleMediaChange = (event) => {
+      if (event.matches) {
+        setMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    mq.addEventListener("change", handleMediaChange);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      mq.removeEventListener("change", handleMediaChange);
+    };
+  }, [menuOpen]);
 
   const headerClasses = [
     styles.header,
     fixed ? styles.fixed : "",
     mobileGlass ? styles.mobileGlass : "",
+    menuOpen ? styles.headerOpen : "",
   ]
     .filter(Boolean)
     .join(" ");
 
+  const handleCartClick = () => {
+    setMenuOpen(false);
+    toggleCart();
+  };
+
   return (
-    <header className={headerClasses}>
-      <PplTrioLogo />
+    <>
+      {/* Mobile full-screen glowing navigation overlay */}
       {showNav && (
-        <nav className={styles.nav} aria-label="Primary">
-          {NAV_ITEMS.map(({ href, label }) => {
-            const isActive =
-              pathname === href || pathname?.startsWith(`${href}/`);
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={`${styles.navLink} ${isActive ? styles.active : ""}`}
-                aria-current={isActive ? "page" : undefined}
+        <div
+          id="mobile-site-nav"
+          className={styles.mobileOverlay}
+          data-open={menuOpen}
+          aria-hidden={!menuOpen}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setMenuOpen(false);
+            }
+          }}
+        >
+          <nav className={styles.mobileOverlayNav} aria-label="Primary">
+            {NAV_ITEMS.map(({ href, label }, index) => {
+              const isActive =
+                pathname === href || pathname?.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  tabIndex={menuOpen ? undefined : -1}
+                  onClick={() => setMenuOpen(false)}
+                  className={`${styles.mobileOverlayLink} ${
+                    isActive ? styles.mobileOverlayLinkActive : ""
+                  }`}
+                  style={{ "--item-idx": index }}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+
+            {showCart && (
+              <button
+                type="button"
+                tabIndex={menuOpen ? undefined : -1}
+                onClick={handleCartClick}
+                className={`${styles.mobileOverlayLink} ${styles.mobileOverlayBtn} ${
+                  isCartOpen ? styles.mobileOverlayLinkActive : ""
+                }`}
+                style={{ "--item-idx": NAV_ITEMS.length }}
+                aria-expanded={isCartOpen}
               >
-                {label}
-              </Link>
-            );
-          })}
-          {showCart && (
-            <button
-              type="button"
-              onClick={toggleCart}
-              className={`${styles.navLink} ${styles.cartBtn} ${
-                isOpen ? styles.active : ""
-              }`}
-              aria-expanded={isOpen}
-            >
-              CART({totalCount})
-            </button>
-          )}
-        </nav>
+                CART({totalCount})
+              </button>
+            )}
+          </nav>
+        </div>
       )}
-    </header>
+
+      <header className={headerClasses}>
+        <PplTrioLogo />
+
+        {showNav && (
+          <>
+            {/* Desktop / tablet inline navigation */}
+            <nav className={styles.nav} aria-label="Primary">
+              {NAV_ITEMS.map(({ href, label }) => {
+                const isActive =
+                  pathname === href || pathname?.startsWith(`${href}/`);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={`${styles.navLink} ${
+                      isActive ? styles.active : ""
+                    }`}
+                    aria-current={isActive ? "page" : undefined}
+                  >
+                    {label}
+                  </Link>
+                );
+              })}
+              {showCart && (
+                <button
+                  type="button"
+                  onClick={handleCartClick}
+                  className={`${styles.navLink} ${styles.cartBtn} ${
+                    isCartOpen ? styles.active : ""
+                  }`}
+                  aria-expanded={isCartOpen}
+                >
+                  CART({totalCount})
+                </button>
+              )}
+            </nav>
+
+            {/* Mobile bottom bar menu trigger */}
+            <div className={styles.mobileControls}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className={`${styles.navLink} ${styles.menuToggle} ${
+                  menuOpen ? styles.active : ""
+                }`}
+                aria-expanded={menuOpen}
+                aria-controls="mobile-site-nav"
+                aria-label={
+                  menuOpen ? "Close navigation menu" : "Open navigation menu"
+                }
+              >
+                <span>{menuOpen ? "CLOSE" : "MENU"}</span>
+                {!menuOpen && showCart && totalCount > 0 && (
+                  <span
+                    className={styles.menuBadge}
+                    aria-label={`${totalCount} items in cart`}
+                  >
+                    ({totalCount})
+                  </span>
+                )}
+              </button>
+            </div>
+          </>
+        )}
+      </header>
+    </>
   );
 }

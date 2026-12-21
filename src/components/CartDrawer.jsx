@@ -12,9 +12,8 @@ function formatMoney(amount) {
 
 /**
  * Cav Empt-inspired translucent cart panel styled in the shop's dark theme.
- * When `inline` is true (on shop item pages), overlays the item info panel directly.
  */
-export default function CartDrawer({ inline = false }) {
+export default function CartDrawer() {
   const {
     items,
     totalCount,
@@ -42,13 +41,21 @@ export default function CartDrawer({ inline = false }) {
 
   if (!isOpen) return null;
 
-  const panel = (
-    <aside
-      className={`${styles.drawer} ${inline ? styles.inlineDrawer : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Shopping cart"
+  return (
+    <div
+      className={styles.backdrop}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          closeCart();
+        }
+      }}
     >
+      <aside
+        className={styles.drawer}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Shopping cart"
+      >
       <div className={styles.header}>
         <span className={styles.heading}>CART ({totalCount})</span>
         <button
@@ -177,32 +184,7 @@ export default function CartDrawer({ inline = false }) {
           </button>
         </div>
       )}
-    </aside>
-  );
-
-  if (inline) {
-    return (
-      <>
-        <div
-          className={styles.inlineBackdrop}
-          onClick={closeCart}
-          aria-hidden="true"
-        />
-        {panel}
-      </>
-    );
-  }
-
-  return (
-    <div
-      className={styles.backdrop}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          closeCart();
-        }
-      }}
-    >
-      {panel}
+      </aside>
     </div>
   );
 }

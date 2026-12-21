@@ -38,7 +38,6 @@ export function CartProvider({ children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [inlineHostCount, setInlineHostCount] = useState(0);
   const [liveStock, setLiveStock] = useState(null);
   const [preferredSize, setPreferredSize] = useState(null);
   const clearedBeforeHydrationRef = useRef(false);
@@ -58,13 +57,6 @@ export function CartProvider({ children }) {
       });
     return () => {
       cancelled = true;
-    };
-  }, []);
-
-  const registerInlineHost = useCallback(() => {
-    setInlineHostCount((count) => count + 1);
-    return () => {
-      setInlineHostCount((count) => Math.max(0, count - 1));
     };
   }, []);
 
@@ -391,7 +383,6 @@ export function CartProvider({ children }) {
       clearCart,
       checkout,
       createEmbeddedCheckoutSession,
-      registerInlineHost,
     }),
     [
       items,
@@ -413,7 +404,6 @@ export function CartProvider({ children }) {
       clearCart,
       checkout,
       createEmbeddedCheckoutSession,
-      registerInlineHost,
     ]
   );
 
@@ -449,7 +439,7 @@ export function CartProvider({ children }) {
         />
       </div>
       {children}
-      {inlineHostCount === 0 && <CartDrawer />}
+      <CartDrawer />
     </CartContext.Provider>
   );
 }

@@ -1,0 +1,427 @@
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: transparent;
+  color: #ffffff;
+  font-family: var(--font-emotion-engine), sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+/* Strip globals.css haze/blur from sharp structural elements and text while preserving SiteHeader */
+.page,
+.viewportOverlay,
+.viewportOverlay *,
+.main,
+.main * {
+  filter: none;
+  text-shadow: none;
+  animation: none;
+}
+
+/* Full-viewport hover overlay behind hovered card (matches ShopGrid) */
+.viewportOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.viewportOverlay[data-visible="true"] {
+  opacity: 1;
+}
+
+.viewportColorWash {
+  position: absolute;
+  inset: 0;
+  background: var(--hover-color, rgba(215, 90, 80, 0.22));
+  mix-blend-mode: screen;
+}
+
+.viewportAuraAnchor {
+  position: absolute;
+  left: var(--aura-x, 50vw);
+  top: var(--aura-y, 42vh);
+  width: 140vmax;
+  height: 140vmax;
+  transform: translate(-50%, -50%) scale(0.14);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.viewportOverlay[data-visible="true"] .viewportAuraAnchor {
+  animation: expandAura 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes expandAura {
+  from {
+    transform: translate(-50%, -50%) scale(0.14);
+    opacity: 0.15;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+.viewportAura {
+  font-size: clamp(12px, 1.55vmax, 22px);
+  line-height: 1.35;
+  letter-spacing: 0.42em;
+  opacity: 0.34;
+  mix-blend-mode: screen;
+}
+
+.main {
+  position: relative;
+  z-index: 30;
+  flex: 1;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 36px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.headerBar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.headingGroup {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+}
+
+.subtitle {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.count {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+}
+
+.emptyCard {
+  margin: auto 0;
+  padding: 40px 28px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.emptyAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 22px;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.emptyAction:hover,
+.emptyAction:focus-visible {
+  background: #ffffff;
+  color: #000000;
+}
+
+.postList {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.postItem {
+  position: relative;
+  z-index: 1;
+}
+
+.postItem[data-hovered="true"] {
+  z-index: 35;
+}
+
+.postCard {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 22px 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffffff;
+  text-decoration: none;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.postCard:hover,
+.postCard:focus-visible {
+  border-color: var(--accent-color, #ffffff);
+  background: rgba(0, 0, 0, 0.84);
+  transform: translateY(-2px);
+}
+
+.postCard:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.holdSpecimen {
+  position: relative;
+  width: 132px;
+  height: 112px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.postCard:hover .holdSpecimen,
+.postCard:focus-visible .holdSpecimen {
+  border-color: var(--accent-color, rgba(255, 255, 255, 0.4));
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.holdAscii {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: 4.5px;
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  white-space: pre;
+  user-select: none;
+  color: rgba(255, 255, 255, 0.42);
+  transition:
+    color 0.22s ease,
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.postCard:hover .holdAscii,
+.postCard:focus-visible .holdAscii {
+  color: var(--accent-color, #ffffff);
+  transform: scale(1.12);
+}
+
+.postBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.postIndex {
+  color: var(--accent-color, #ffffff);
+  font-weight: 700;
+}
+
+.postDate {
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.postAuthor {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.postTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.postExcerpt {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.cardFooter {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag,
+.slugHint {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.readCue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border: 2px solid var(--accent-color, #ffffff);
+  color: var(--accent-color, #ffffff);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.postCard:hover .readCue,
+.postCard:focus-visible .readCue {
+  background: var(--accent-color, #ffffff);
+  color: #000000;
+}
+
+@media (max-width: 850px) {
+  .main {
+    padding: 20px 16px calc(92px + env(safe-area-inset-bottom, 0px));
+    gap: 18px;
+  }
+
+  .headerBar {
+    padding-bottom: 12px;
+  }
+
+  .heading {
+    font-size: 17px;
+  }
+
+  .postCard {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+    border-radius: 6px;
+  }
+
+  .holdSpecimen {
+    width: 96px;
+    height: 96px;
+  }
+
+  .holdAscii {
+    font-size: 3.5px;
+  }
+
+  .postTitle {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 560px) {
+  .postCard {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .holdSpecimen {
+    width: 100%;
+    height: 76px;
+  }
+
+  .holdAscii {
+    font-size: 3.2px;
+  }
+
+  .subtitle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewportOverlay[data-visible="true"] .viewportAuraAnchor {
+    animation: none;
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+
+  .postCard:hover,
+  .postCard:focus-visible {
+    transform: none;
+  }
+}

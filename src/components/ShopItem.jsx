@@ -7,7 +7,6 @@ import PhotoSwipeLightbox from "photoswipe/lightbox";
 import "photoswipe/style.css";
 
 import AsciiAura from "@/components/AsciiAura";
-import CartDrawer from "@/components/CartDrawer";
 import { useCart } from "@/components/CartProvider";
 import SiteHeader from "@/components/SiteHeader";
 import { getShopItemPalette } from "@/config/shop";
@@ -233,11 +232,7 @@ export default function ShopItem({
   const {
     items: cartItems,
     addItem,
-    toggleCart,
-    totalCount,
-    isOpen: isCartOpen,
     liveStock,
-    registerInlineHost,
     preferredSize,
     setPreferredSize,
   } = useCart();
@@ -309,8 +304,6 @@ export default function ShopItem({
     typeof activeSizeOption.maxStock === "number" &&
     activeSizeOption.maxStock > 0 &&
     inCartQty >= activeSizeOption.maxStock;
-
-  useEffect(() => registerInlineHost(), [registerInlineHost]);
 
   const desktopTrackRef = useRef(null);
   const imageRefs = useRef([]);
@@ -691,7 +684,7 @@ export default function ShopItem({
         </div>
       </div>
 
-      <SiteHeader fixed mobileGlass />
+      <SiteHeader fixed mobileGlass showCart />
 
       <main className={styles.productDetail}>
         {/* Mobile swipeable gallery */}
@@ -837,7 +830,7 @@ export default function ShopItem({
           )}
         </div>
 
-        {/* Static vertically centered Cav Empt-style info panel + inline cart overlay */}
+        {/* Static vertically centered Cav Empt-style info panel */}
         <div className={styles.infoPanelStage}>
           <aside className={styles.infoPanel}>
             <div className={styles.heading}>
@@ -845,46 +838,54 @@ export default function ShopItem({
               <div className={styles.price}>{activePrice}</div>
             </div>
 
-            <div className={styles.description}>
-              {item.descriptionLink?.href && (
-                <a
-                  href={item.descriptionLink.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.descriptionLink}
-                >
-                  {item.descriptionLink.label || item.descriptionLink.href}
-                </a>
-              )}
-              {item.description && (
-                <p className={styles.descriptionText}>
-                  {renderLinkedText(item.description, styles.descriptionLink)}
-                </p>
-              )}
-              {(artCredit || activeSizingInfo) && (
-                <div className={styles.itemMeta}>
-                  {artCredit && (
-                    <p className={styles.artCredit}>
-                      {artCredit.prefix}
-                      {artCredit.href && artCredit.linkText && (
-                        <a
-                          href={artCredit.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={styles.artCreditLink}
-                        >
-                          {artCredit.linkText}
-                        </a>
-                      )}
-                      {artCredit.suffix}
-                    </p>
+            <div className={styles.descriptionScroll}>
+              {(item.descriptionLink?.href || item.description) && (
+                <div className={styles.description}>
+                  {item.descriptionLink?.href && (
+                    <a
+                      href={item.descriptionLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.descriptionLink}
+                    >
+                      {item.descriptionLink.label || item.descriptionLink.href}
+                    </a>
                   )}
-                  {activeSizingInfo && (
-                    <p className={styles.blankInfo}>{activeSizingInfo}</p>
+                  {item.description && (
+                    <p className={styles.descriptionText}>
+                      {renderLinkedText(
+                        item.description,
+                        styles.descriptionLink
+                      )}
+                    </p>
                   )}
                 </div>
               )}
             </div>
+
+            {(artCredit || activeSizingInfo) && (
+              <div className={styles.itemMeta}>
+                {artCredit && (
+                  <p className={styles.artCredit}>
+                    {artCredit.prefix}
+                    {artCredit.href && artCredit.linkText && (
+                      <a
+                        href={artCredit.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.artCreditLink}
+                      >
+                        {artCredit.linkText}
+                      </a>
+                    )}
+                    {artCredit.suffix}
+                  </p>
+                )}
+                {activeSizingInfo && (
+                  <p className={styles.blankInfo}>{activeSizingInfo}</p>
+                )}
+              </div>
+            )}
 
             <div className={styles.actions}>
               {styleOptions && (
@@ -1007,21 +1008,9 @@ export default function ShopItem({
             </div>
 
             <div className={styles.panelMeta}>
-              <button
-                type="button"
-                className={`${styles.cartButton} ${
-                  totalCount > 0 ? styles.cartButtonActive : ""
-                }`}
-                onClick={toggleCart}
-                aria-expanded={isCartOpen}
-              >
-                CART ({totalCount})
-              </button>
               <span className={styles.counter}>{counterLabel}</span>
             </div>
           </aside>
-
-          <CartDrawer inline />
         </div>
       </main>
     </div>

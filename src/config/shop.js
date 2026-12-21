@@ -42,7 +42,7 @@ const takeItAllInOverride = {
 Surveil 2, then draw three cards. You lose 2 life.
 Foretell {1}{B}
 
-*[My mom] has an amazing sense for when the camera is pointed at her (which she loves). I clearly do not love the camera as much, unless a friend is holding it, and even then, I shy away from it, which is funny for a guy who wanted to be an actor. There was a safety in being anything but yourself in front of a camera, or an audience, back then. I think I project my insecurities onto cameras, and what they see, but cameras don’t judge. I’ve got to learn to be more like the camera: to take it all in, baby. —Jonah*`,
+*I’ve got to learn to be more like the camera: to take it all in, baby. —Jonah*`,
 };
 
 export const printfulOverrides = {
@@ -52,19 +52,10 @@ export const printfulOverrides = {
       wash: "rgba(115, 198, 222, 0.22)",
       ascii: "#a8d8e8",
     },
-    descriptionLink: {
-      label: "seven goblins",
-      href: "https://www.youtube.com/watch?v=3soCEJipSlM",
-    },
     description: `(goblin)x???
 
-the seven goblins lived by eating the colors from rainbows
-for that reason, they were known as the rainbow goblins
-they were always looking for rainbows to suck the colors from them and so to fill their bellies
-one day, the rainbow goblins heard about the valley of the rainbow
-it gave them an infinite appetite, just thinking about the great banquet they could enjoy there
-immediately, they gathered their tools and set off in search of the legendary valley
 it didn't matter to them, to roam about the steep hills or to climb up the high mountains
+
 whenever difficulties arose concerning their journey, they just thought of the delicious colors ahead...`,
     extraStyles: [
       {
@@ -135,11 +126,7 @@ but oh it can be so sweet`,
     description: `Q: SHOULD WE CALL IT?
 A: JUST ONE MORE GO!
 
-an homage to a. savage's artwork for his band parquet court's critically-acclaimed album, wide awake!
-
-keep trying!
-learn from your mistakes!
-and just try a little bit harder!`,
+an homage to a. savage's artwork for his band parquet court's critically-acclaimed album, wide awake!`,
   },
 };
 

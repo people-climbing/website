@@ -17,6 +17,7 @@ import {
   getShopItemPalette,
   shopItemOrder,
 } from "@/config/shop";
+import { getBlogPostPalette } from "@/config/blog";
 import styles from "./PageTransition.module.css";
 
 const EXIT_DURATION_MS = 320;
@@ -60,6 +61,7 @@ function hashSlugToIndex(slug) {
 /**
  * Pick a situational transition palette based on the destination route:
  * - `/shop/[slug]` uses that shirt's accent palette from SHOP_PALETTES
+ * - `/blog/[slug]` uses that post's deterministic palette from SHOP_PALETTES
  * - `/videos` uses a cool subtle ice-white tint
  * - all other routes use crisp monochrome white
  */
@@ -71,6 +73,12 @@ function resolveTransitionPalette(targetPath) {
       const orderedIdx = shopItemOrder.indexOf(slug);
       const idx = orderedIdx !== -1 ? orderedIdx : hashSlugToIndex(slug);
       return getShopItemPalette(slug, idx);
+    }
+  }
+  if (path.startsWith("/blog/")) {
+    const slug = path.slice("/blog/".length).split("/")[0];
+    if (slug) {
+      return getBlogPostPalette(slug);
     }
   }
   if (path === "/videos") {
