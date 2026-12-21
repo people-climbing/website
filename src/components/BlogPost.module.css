@@ -12,15 +12,11 @@
   z-index: 1;
 }
 
-/* Strip globals.css haze/blur from article UI and prose while preserving SiteHeader */
-.page,
+/* Keep ambient overlay sharp while letting typography inherit the global CRT glow */
 .ambientLayer,
-.ambientLayer *,
-.main,
-.main * {
+.ambientLayer * {
   filter: none;
   text-shadow: none;
-  animation: none;
 }
 
 /* Ambient item color wash + subtle ASCII aura matching ShopItem */
@@ -425,11 +421,13 @@
 .neighborBtn:focus-visible {
   background: var(--accent-color, #ffffff);
   color: #000000;
+  text-shadow: none;
 }
 
 .neighborBtn:hover .neighborTitle,
 .neighborBtn:focus-visible .neighborTitle {
   color: #000000;
+  text-shadow: none;
 }
 
 .backLink:focus-visible,

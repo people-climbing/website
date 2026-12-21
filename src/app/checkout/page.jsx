@@ -305,7 +305,9 @@ export default function CheckoutPage() {
 
       <main className={styles.main}>
         {!hydrated ? (
-          <div className={styles.stateCard}>LOADING CHECKOUT...</div>
+          <div className={styles.stateCard}>
+            <p className={styles.stateText}>LOADING CHECKOUT...</p>
+          </div>
         ) : items.length === 0 ? (
           <div className={styles.stateCard}>
             <p className={styles.stateText}>YOUR CART IS EMPTY</p>

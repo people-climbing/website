@@ -835,7 +835,7 @@ export default function ShopItem({
           <aside className={styles.infoPanel}>
             <div className={styles.heading}>
               <h1 className={styles.title}>{activeTitle}</h1>
-              <div className={styles.price}>{activePrice}</div>
+              <span className={styles.price}>{activePrice}</span>
             </div>
 
             <div className={styles.descriptionScroll}>

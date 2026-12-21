@@ -12,15 +12,11 @@
   z-index: 1;
 }
 
-/* Strip globals.css haze/blur from sharp structural elements and text while preserving SiteHeader */
-.page,
+/* Keep ambient overlay sharp while letting typography inherit the global CRT glow */
 .viewportOverlay,
-.viewportOverlay *,
-.main,
-.main * {
+.viewportOverlay * {
   filter: none;
   text-shadow: none;
-  animation: none;
 }
 
 /* Full-viewport hover overlay behind hovered card (matches ShopGrid) */
@@ -172,6 +168,7 @@
 .emptyAction:focus-visible {
   background: #ffffff;
   color: #000000;
+  text-shadow: none;
 }
 
 .postList {
@@ -356,6 +353,7 @@
 .postCard:focus-visible .readCue {
   background: var(--accent-color, #ffffff);
   color: #000000;
+  text-shadow: none;
 }
 
 @media (max-width: 850px) {

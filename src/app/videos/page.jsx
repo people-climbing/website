@@ -344,9 +344,9 @@ export default function VideoPage() {
         )}
 
         {/* Persistent UI elements */}
-        <div className={styles.selected}>
+        <p className={styles.selected}>
           {selected !== null && modelsConfig[selected]?.text}
-        </div>
+        </p>
         <VideoClock />
 
         <div

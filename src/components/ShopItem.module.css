@@ -10,9 +10,7 @@
   z-index: 1;
 }
 
-/* Strip globals.css text haze/blur from sharp structural elements, imagery, and controls */
-.page,
-.page *,
+/* Keep PhotoSwipe lightbox and background layers sharp */
 .backgroundCanvas,
 .backgroundCanvas *,
 :global(.pswp),
@@ -259,9 +257,10 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-top: 12px;
-  padding-right: 6px;
+  margin: 12px -18px 0;
+  padding: 4px 18px;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
@@ -411,6 +410,7 @@
 .sizeOptionActive {
   background: var(--accent-color, #ffffff);
   color: #000000;
+  text-shadow: none;
 }
 
 .sizeOption:disabled {
@@ -444,6 +444,7 @@
 .added {
   background: var(--accent-color, #ffffff);
   color: #000000;
+  text-shadow: none;
 }
 
 .maxStock {
@@ -455,6 +456,7 @@
   background: var(--accent-color, #ffffff);
   color: #000000;
   border-color: var(--accent-color, #ffffff);
+  text-shadow: none;
   cursor: not-allowed;
 }
 
@@ -466,6 +468,8 @@
   align-items: center;
   justify-content: center;
   text-decoration: none;
+  filter: blur(var(--text-blur));
+  -webkit-filter: blur(var(--text-blur));
   transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
@@ -488,7 +492,8 @@
   white-space: pre;
   user-select: none;
   color: var(--accent-color, #ffffff);
-  transition: color 0.16s ease;
+  text-shadow: var(--text-glow);
+  transition: color 0.16s ease, text-shadow 0.16s ease;
 }
 
 .navClimberDyno {
@@ -552,6 +557,7 @@
 
 .paginationLink:active .navClimberHold {
   color: #ffffff;
+  text-shadow: var(--text-glow-strong);
 }
 
 .paginationLink:active .navClimberRest {
@@ -561,6 +567,7 @@
 .paginationLink:active .navClimberDyno {
   visibility: visible;
   color: #ffffff;
+  text-shadow: var(--text-glow-strong);
 }
 
 @media (hover: hover) {
@@ -572,6 +579,7 @@
   .paginationLink:hover .navClimberHold,
   .paginationLink:focus-visible .navClimberHold {
     color: #ffffff;
+    text-shadow: var(--text-glow-strong);
   }
 
   .paginationLink:hover .navClimberRest,
@@ -583,6 +591,7 @@
   .paginationLink:focus-visible .navClimberDyno {
     visibility: visible;
     color: #ffffff;
+    text-shadow: var(--text-glow-strong);
   }
 
   .paginationLink.prev:hover .navClimberDynoPrev,
@@ -797,7 +806,8 @@
   }
 
   .descriptionScroll {
-    margin-top: 8px;
+    margin: 8px -12px 0;
+    padding: 4px 12px;
   }
 
   .description {

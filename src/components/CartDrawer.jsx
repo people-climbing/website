@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
@@ -16,6 +16,7 @@ function formatMoney(amount) {
 export default function CartDrawer() {
   const {
     items,
+    hydrated,
     totalCount,
     subtotal,
     isOpen,
@@ -27,6 +28,41 @@ export default function CartDrawer() {
     clearCart,
     checkout,
   } = useCart();
+
+  const prevTotalCountRef = useRef(null);
+  const [flickerState, setFlickerState] = useState({ active: false, id: 0 });
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!isOpen) {
+      prevTotalCountRef.current = totalCount;
+      const rafId = requestAnimationFrame(() => {
+        setFlickerState((prev) =>
+          prev.active ? { ...prev, active: false } : prev
+        );
+      });
+      return () => cancelAnimationFrame(rafId);
+    }
+    if (prevTotalCountRef.current === null) {
+      prevTotalCountRef.current = totalCount;
+      return;
+    }
+    if (prevTotalCountRef.current === totalCount) return;
+    prevTotalCountRef.current = totalCount;
+
+    const rafId = requestAnimationFrame(() => {
+      setFlickerState((prev) => ({ active: true, id: prev.id + 1 }));
+    });
+    const clearTimer = window.setTimeout(() => {
+      setFlickerState((prev) =>
+        prev.active ? { ...prev, active: false } : prev
+      );
+    }, 520);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(clearTimer);
+    };
+  }, [hydrated, isOpen, totalCount]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -57,7 +93,19 @@ export default function CartDrawer() {
         aria-label="Shopping cart"
       >
       <div className={styles.header}>
-        <span className={styles.heading}>CART ({totalCount})</span>
+        <span
+          key={`drawer-cart-${flickerState.id}`}
+          className={`${styles.heading} ${
+            flickerState.active ? styles.crtFlicker : ""
+          }`}
+          onAnimationEnd={() =>
+            setFlickerState((prev) =>
+              prev.active ? { ...prev, active: false } : prev
+            )
+          }
+        >
+          CART ({totalCount})
+        </span>
         <button
           type="button"
           className={styles.closeBtn}
@@ -70,7 +118,7 @@ export default function CartDrawer() {
 
       <div className={styles.body}>
         {items.length === 0 ? (
-          <div className={styles.empty}>YOUR CART IS EMPTY</div>
+          <p className={styles.empty}>YOUR CART IS EMPTY</p>
         ) : (
           <ul className={styles.list}>
             {items.map((item) => (
@@ -105,14 +153,14 @@ export default function CartDrawer() {
                     </span>
                   </div>
 
-                  <div className={styles.itemSize}>
+                  <span className={styles.itemSize}>
                     {item.styleLabel &&
                     !String(item.title || "")
                       .toLowerCase()
                       .includes(String(item.styleLabel).toLowerCase())
                       ? `${item.styleLabel} // ${item.sizeLabel}`
                       : item.sizeLabel}
-                  </div>
+                  </span>
 
                   <div className={styles.rowControls}>
                     <div className={styles.qtyBox}>

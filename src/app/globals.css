@@ -38,6 +38,14 @@
   --callout-border-rgb: 172, 175, 176;
   --card-rgb: 180, 185, 188;
   --card-border-rgb: 131, 134, 135;
+
+  --text-glow:
+    0 0 10px rgba(255, 255, 255, 0.45),
+    0 0 20px rgba(255, 255, 255, 0.24);
+  --text-glow-strong:
+    0 0 12px rgba(255, 255, 255, 0.78),
+    0 0 26px rgba(255, 255, 255, 0.42);
+  --text-blur: 0.65px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -115,19 +123,75 @@ body::after {
   z-index: 9999;
 }
 
-h1, h2, h3, h4, h5, h6, p, a, span, time, div {
-  text-shadow: 
-    0 0 10px rgba(255, 255, 255, 0.4),
-    0 0 20px rgba(255, 255, 255, 0.2);
-  filter: blur(0.4px);
+/* Unified global faded CRT glow on typography (never on structural divs or media wrappers) */
+:is(
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  a,
+  button,
+  label,
+  time,
+  blockquote,
+  th,
+  td,
+  span,
+  li
+):not(:has(img, svg, canvas, pre, div)) {
+  text-shadow: var(--text-glow);
+  filter: blur(var(--text-blur));
+  -webkit-filter: blur(var(--text-blur));
 }
 
-h1, .hazy-title {
-  text-shadow: 
-    0 0 10px rgba(255, 255, 255, 0.8),
-    0 0 20px rgba(255, 255, 255, 0.4),
-    0 0 40px rgba(255, 255, 255, 0.2);
+/* Prevent double-blurring when text elements are nested inside another blurred text element */
+:is(
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  a,
+  button,
+  label,
+  time,
+  blockquote,
+  th,
+  td,
+  span,
+  li
+):not(:has(img, svg, canvas, pre, div))
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    p,
+    a,
+    button,
+    label,
+    time,
+    blockquote,
+    th,
+    td,
+    span,
+    li
+  ) {
+  filter: none;
+  -webkit-filter: none;
+}
+
+.hazy-title {
+  text-shadow: var(--text-glow-strong);
   filter: blur(1px);
+  -webkit-filter: blur(1px);
   animation: global-haze 4s ease-in-out infinite alternate;
 }
 

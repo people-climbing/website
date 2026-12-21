@@ -11,14 +11,6 @@
   padding: 20px;
   font-family: var(--font-emotion-engine), sans-serif;
   letter-spacing: 0.06em;
-  filter: none;
-  text-shadow: none;
-}
-
-.backdrop * {
-  filter: none;
-  text-shadow: none;
-  animation: none;
 }
 
 .drawer {
@@ -35,14 +27,6 @@
   overflow: hidden;
   font-family: var(--font-emotion-engine), sans-serif;
   letter-spacing: 0.06em;
-  filter: none;
-  text-shadow: none;
-}
-
-.drawer * {
-  filter: none;
-  text-shadow: none;
-  animation: none;
 }
 
 .header {
@@ -54,9 +38,64 @@
 }
 
 .heading {
+  display: inline-block;
+  transform-origin: center;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.1em;
+}
+
+.crtFlicker {
+  animation: crtCartFlicker 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes crtCartFlicker {
+  0% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  14% {
+    opacity: 0.96;
+    color: #ffffff;
+    transform: scale(1.16, 0.08);
+    text-shadow:
+      0 0 18px rgba(255, 255, 255, 0.98),
+      0 0 38px rgba(255, 255, 255, 0.72);
+  }
+  26% {
+    opacity: 0;
+    transform: scale(0.32, 0.04);
+  }
+  38% {
+    opacity: 1;
+    color: #ffffff;
+    transform: scale(1.12, 0.14);
+    text-shadow:
+      0 0 18px rgba(255, 255, 255, 0.98),
+      0 0 36px rgba(255, 255, 255, 0.7);
+  }
+  52% {
+    opacity: 1;
+    color: #ffffff;
+    transform: scale(1.03, 1.06);
+    text-shadow:
+      0 0 16px rgba(255, 255, 255, 0.92),
+      0 0 32px rgba(255, 255, 255, 0.58);
+  }
+  64% {
+    opacity: 0.28;
+    transform: scale(0.99, 0.96);
+  }
+  76% {
+    opacity: 1;
+    color: #ffffff;
+    transform: scale(1.01, 1.02);
+    text-shadow: var(--text-glow-strong);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
 }
 
 .closeBtn {
@@ -200,6 +239,7 @@
 .qtyBtn:hover:not(:disabled) {
   background: #ffffff;
   color: #000000;
+  text-shadow: none;
 }
 
 .qtyBtn:disabled {
@@ -264,6 +304,7 @@
   border: 2px solid #ffffff;
   background: #ffffff;
   color: #000000;
+  text-shadow: none;
   font-family: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -276,6 +317,7 @@
 .checkoutBtn:hover:not(:disabled) {
   background: transparent;
   color: #ffffff;
+  text-shadow: var(--text-glow);
 }
 
 .checkoutBtn:disabled {
@@ -317,5 +359,11 @@
   .drawer {
     width: 100%;
     max-height: calc(100dvh - 20px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crtFlicker {
+    animation: none !important;
   }
 }

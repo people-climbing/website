@@ -93,17 +93,12 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   color: #ffffff;
-  filter: none;
-  text-shadow: none;
-  animation: none;
 }
 
 .backLink {
   font-size: 13px;
   letter-spacing: 0.08em;
   color: #a4a4a4;
-  filter: none;
-  text-shadow: none;
   transition: color 0.15s ease;
 }
 
@@ -316,6 +311,7 @@
 .payBtn:hover:not(:disabled) {
   background: #ffffff;
   color: #000000;
+  text-shadow: none;
 }
 
 .payBtn:disabled {
@@ -332,8 +328,6 @@
   text-align: center;
   font-size: 13px;
   letter-spacing: 0.1em;
-  filter: none;
-  text-shadow: none;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 

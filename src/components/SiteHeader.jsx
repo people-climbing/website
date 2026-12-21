@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
@@ -24,8 +24,40 @@ export default function SiteHeader({
   showCart = false,
 }) {
   const pathname = usePathname();
-  const { totalCount, isOpen: isCartOpen, toggleCart } = useCart();
+  const { totalCount, hydrated, isOpen: isCartOpen, toggleCart } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [flickerState, setFlickerState] = useState({ active: false, id: 0 });
+  const prevTotalCountRef = useRef(null);
+
+  // Trigger CRT TV flicker whenever cart count changes after initial hydration
+  useEffect(() => {
+    if (!hydrated) return;
+    if (prevTotalCountRef.current === null) {
+      prevTotalCountRef.current = totalCount;
+      return;
+    }
+    if (prevTotalCountRef.current === totalCount) return;
+    prevTotalCountRef.current = totalCount;
+
+    const rafId = requestAnimationFrame(() => {
+      setFlickerState((prev) => ({ active: true, id: prev.id + 1 }));
+    });
+    const clearTimer = window.setTimeout(() => {
+      setFlickerState((prev) =>
+        prev.active ? { ...prev, active: false } : prev
+      );
+    }, 520);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(clearTimer);
+    };
+  }, [hydrated, totalCount]);
+
+  const handleFlickerEnd = () => {
+    setFlickerState((prev) =>
+      prev.active ? { ...prev, active: false } : prev
+    );
+  };
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -130,7 +162,15 @@ export default function SiteHeader({
                 style={{ "--item-idx": NAV_ITEMS.length }}
                 aria-expanded={isCartOpen}
               >
-                CART({totalCount})
+                <span
+                  key={`overlay-cart-${flickerState.id}`}
+                  className={`${styles.flickerWrap} ${
+                    flickerState.active ? styles.crtFlicker : ""
+                  }`}
+                  onAnimationEnd={handleFlickerEnd}
+                >
+                  CART({totalCount})
+                </span>
               </button>
             )}
           </nav>
@@ -169,7 +209,15 @@ export default function SiteHeader({
                   }`}
                   aria-expanded={isCartOpen}
                 >
-                  CART({totalCount})
+                  <span
+                    key={`desktop-cart-${flickerState.id}`}
+                    className={`${styles.flickerWrap} ${
+                      flickerState.active ? styles.crtFlicker : ""
+                    }`}
+                    onAnimationEnd={handleFlickerEnd}
+                  >
+                    CART({totalCount})
+                  </span>
                 </button>
               )}
             </nav>
@@ -188,15 +236,23 @@ export default function SiteHeader({
                   menuOpen ? "Close navigation menu" : "Open navigation menu"
                 }
               >
-                <span>{menuOpen ? "CLOSE" : "MENU"}</span>
-                {!menuOpen && showCart && totalCount > 0 && (
-                  <span
-                    className={styles.menuBadge}
-                    aria-label={`${totalCount} items in cart`}
-                  >
-                    ({totalCount})
-                  </span>
-                )}
+                <span
+                  key={`mobile-menu-${flickerState.id}`}
+                  className={`${styles.flickerWrap} ${
+                    showCart && flickerState.active ? styles.crtFlicker : ""
+                  }`}
+                  onAnimationEnd={handleFlickerEnd}
+                >
+                  <span>{menuOpen ? "CLOSE" : "MENU"}</span>
+                  {!menuOpen && showCart && totalCount > 0 && (
+                    <span
+                      className={styles.menuBadge}
+                      aria-label={`${totalCount} items in cart`}
+                    >
+                      ({totalCount})
+                    </span>
+                  )}
+                </span>
               </button>
             </div>
           </>
