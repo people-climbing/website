@@ -261,10 +261,16 @@
   padding: 4px 18px;
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior-y: contain;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+@media (pointer: coarse) {
+  .descriptionScroll {
+    touch-action: none;
+  }
 }
 
 .descriptionScroll::-webkit-scrollbar {

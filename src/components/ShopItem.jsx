@@ -306,6 +306,7 @@ export default function ShopItem({
     inCartQty >= activeSizeOption.maxStock;
 
   const desktopTrackRef = useRef(null);
+  const descriptionScrollRef = useRef(null);
   const imageRefs = useRef([]);
   const mobileTrackRef = useRef(null);
   const lightboxRef = useRef(null);
@@ -588,6 +589,9 @@ export default function ShopItem({
     if (mobileTrackRef.current) {
       mobileTrackRef.current.scrollLeft = 0;
     }
+    if (descriptionScrollRef.current) {
+      descriptionScrollRef.current.scrollTop = 0;
+    }
   };
 
   const scrollToMobileSlide = (index) => {
@@ -612,6 +616,164 @@ export default function ShopItem({
       setActiveImageIndex(idx);
     }
   };
+
+  // Handle touch scrolling inside the description box directly so mobile browsers
+  // (especially Firefox on Android) don't expand their dynamic address bar mid-scroll.
+  useEffect(() => {
+    const el = descriptionScrollRef.current;
+    if (!el) return;
+
+    const TAP_SLOP_PX = 3;
+    const DECEL_PER_16MS = 0.92;
+    const MIN_VELOCITY = 0.04;
+
+    let activeTouchId = null;
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastTime = 0;
+    let velocity = 0; // px per ms (positive = scrolling down)
+    let isDragging = false;
+    let inertiaRafId = null;
+
+    const stopInertia = () => {
+      if (inertiaRafId !== null) {
+        cancelAnimationFrame(inertiaRafId);
+        inertiaRafId = null;
+      }
+    };
+
+    const startInertia = () => {
+      stopInertia();
+      if (Math.abs(velocity) < MIN_VELOCITY) return;
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (maxScroll <= 0) return;
+
+      let prevTime = performance.now();
+      const step = (now) => {
+        const dt = Math.min(32, Math.max(1, now - prevTime));
+        prevTime = now;
+
+        const nextTop = el.scrollTop + velocity * dt;
+        if (nextTop <= 0) {
+          el.scrollTop = 0;
+          inertiaRafId = null;
+          return;
+        }
+        if (nextTop >= maxScroll) {
+          el.scrollTop = maxScroll;
+          inertiaRafId = null;
+          return;
+        }
+
+        el.scrollTop = nextTop;
+        velocity *= Math.pow(DECEL_PER_16MS, dt / 16);
+
+        if (Math.abs(velocity) < MIN_VELOCITY) {
+          inertiaRafId = null;
+          return;
+        }
+        inertiaRafId = requestAnimationFrame(step);
+      };
+
+      inertiaRafId = requestAnimationFrame(step);
+    };
+
+    const handleTouchStart = (event) => {
+      if (event.touches.length !== 1) return;
+      stopInertia();
+      const touch = event.touches[0];
+      activeTouchId = touch.identifier;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      lastY = touch.clientY;
+      lastTime = performance.now();
+      velocity = 0;
+      isDragging = false;
+    };
+
+    const handleTouchMove = (event) => {
+      if (activeTouchId === null) return;
+      let touch = null;
+      for (let i = 0; i < event.touches.length; i++) {
+        if (event.touches[i].identifier === activeTouchId) {
+          touch = event.touches[i];
+          break;
+        }
+      }
+      if (!touch) return;
+
+      const totalDx = touch.clientX - startX;
+      const totalDy = touch.clientY - startY;
+
+      if (!isDragging) {
+        if (
+          Math.abs(totalDy) < TAP_SLOP_PX &&
+          Math.abs(totalDx) < TAP_SLOP_PX
+        ) {
+          return;
+        }
+        if (Math.abs(totalDy) >= Math.abs(totalDx)) {
+          isDragging = true;
+        } else {
+          activeTouchId = null;
+          return;
+        }
+      }
+
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+
+      const now = performance.now();
+      const stepDy = touch.clientY - lastY;
+      const dt = Math.max(1, now - lastTime);
+      lastY = touch.clientY;
+      lastTime = now;
+
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (maxScroll > 0) {
+        const nextTop = Math.max(0, Math.min(maxScroll, el.scrollTop - stepDy));
+        el.scrollTop = nextTop;
+        const instantVel = -stepDy / dt;
+        velocity = velocity * 0.45 + instantVel * 0.55;
+      }
+    };
+
+    const handleTouchEnd = (event) => {
+      if (activeTouchId === null) return;
+      let ended = false;
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        if (event.changedTouches[i].identifier === activeTouchId) {
+          ended = true;
+          break;
+        }
+      }
+      if (!ended) return;
+
+      activeTouchId = null;
+      const wasDragging = isDragging;
+      isDragging = false;
+
+      // Only glide if finger was still moving right before lift
+      if (wasDragging && performance.now() - lastTime < 90) {
+        startInertia();
+      }
+    };
+
+    el.addEventListener("touchstart", handleTouchStart, { passive: true });
+    el.addEventListener("touchmove", handleTouchMove, { passive: false });
+    el.addEventListener("touchend", handleTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", handleTouchEnd, { passive: true });
+
+    return () => {
+      stopInertia();
+      el.removeEventListener("touchstart", handleTouchStart);
+      el.removeEventListener("touchmove", handleTouchMove);
+      el.removeEventListener("touchend", handleTouchEnd);
+      el.removeEventListener("touchcancel", handleTouchEnd);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -838,7 +1000,10 @@ export default function ShopItem({
               <span className={styles.price}>{activePrice}</span>
             </div>
 
-            <div className={styles.descriptionScroll}>
+            <div
+              ref={descriptionScrollRef}
+              className={styles.descriptionScroll}
+            >
               {(item.descriptionLink?.href || item.description) && (
                 <div className={styles.description}>
                   {item.descriptionLink?.href && (
