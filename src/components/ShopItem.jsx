@@ -1053,32 +1053,6 @@ export default function ShopItem({
             )}
 
             <div className={styles.actions}>
-              {styleOptions && (
-                <div
-                  className={`${styles.sizeGroup} ${styles.styleGroup}`}
-                  role="radiogroup"
-                  aria-label="Cut"
-                >
-                  {styleOptions.map((styleOpt) => {
-                    const isSelected = styleOpt.id === activeStyle?.id;
-                    return (
-                      <button
-                        key={styleOpt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        className={`${styles.sizeOption} ${
-                          isSelected ? styles.sizeOptionActive : ""
-                        }`}
-                        onClick={() => handleSelectStyle(styleOpt.id)}
-                      >
-                        {styleOpt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
               <div
                 className={`${styles.sizeGroup} ${
                   !isAvailable ? styles.sizeGroupDisabled : ""
@@ -1173,6 +1147,31 @@ export default function ShopItem({
             </div>
 
             <div className={styles.panelMeta}>
+              {styleOptions && (
+                <div
+                  className={styles.styleGroup}
+                  role="radiogroup"
+                  aria-label="Cut"
+                >
+                  {styleOptions.map((styleOpt) => {
+                    const isSelected = styleOpt.id === activeStyle?.id;
+                    return (
+                      <button
+                        key={styleOpt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        className={`${styles.styleOption} ${
+                          isSelected ? styles.styleOptionActive : ""
+                        }`}
+                        onClick={() => handleSelectStyle(styleOpt.id)}
+                      >
+                        {styleOpt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <span className={styles.counter}>{counterLabel}</span>
             </div>
           </aside>

@@ -215,7 +215,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 20px;
+  padding: 20px 20px 0;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.74);
   backdrop-filter: blur(10px);
@@ -374,10 +374,6 @@
   align-items: stretch;
   border: 2px solid var(--accent-color, #ffffff);
   background: transparent;
-}
-
-.styleGroup {
-  grid-column: 1 / -1;
 }
 
 .sizeGroupDisabled {
@@ -622,26 +618,79 @@
 
 .panelMeta {
   flex: 0 0 auto;
+  height: 60px;
   margin-top: 12px;
-  padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
   letter-spacing: 0.08em;
 }
 
+.styleGroup {
+  flex: 0 0 calc(50% - 4px);
+  width: calc(50% - 4px);
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  border: 1px solid var(--accent-color, #ffffff);
+  background: transparent;
+}
+
+.styleOption {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 6px;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: var(--accent-color, #ffffff);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.styleOption:first-child {
+  border-left: none;
+}
+
+.styleOption:hover:not(.styleOptionActive) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.styleOptionActive {
+  background: var(--accent-color, #ffffff);
+  color: #000000;
+  text-shadow: none;
+}
+
 .counter {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   color: rgba(255, 255, 255, 0.45);
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 11px;
+  line-height: 1;
 }
 
 .imageTrigger:focus-visible,
 .thumbnailBtn:focus-visible,
 .descriptionLink:focus-visible,
 .sizeOption:focus-visible,
+.styleOption:focus-visible,
 .atcButton:focus-visible,
 .paginationLink:focus-visible,
 .mobileArrow:focus-visible,
@@ -795,7 +844,7 @@
     height: clamp(340px, 50dvh, 415px);
     overflow: hidden;
     margin: 0;
-    padding: 14px;
+    padding: 14px 14px 0;
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.58);
   }
@@ -831,7 +880,15 @@
   }
 
   .panelMeta {
+    height: 54px;
     margin-top: 10px;
-    padding-top: 8px;
+  }
+
+  .styleGroup {
+    height: 28px;
+  }
+
+  .styleOption {
+    padding: 0 4px;
   }
 }
