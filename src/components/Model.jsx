@@ -15,12 +15,12 @@ function dampSnap(current, target, alpha) {
   return Math.abs(next - target) < 0.0005 ? target : next;
 }
 
-function resetClimbState(climb) {
-  climb.mixer = null;
-  climb.climbAction = null;
-  climb.idleAction = null;
-  climb.blend = 0;
-  climb.elapsed = 0;
+function resetHoverAnimState(anim) {
+  anim.mixer = null;
+  anim.hoverAction = null;
+  anim.idleAction = null;
+  anim.blend = 0;
+  anim.elapsed = 0;
 }
 
 function wrapAngle(angle) {
@@ -122,9 +122,9 @@ export default function Model({
   const danceCycleRef = useRef(0);
   const isHoveredRef = useRef(false);
   const isDancingRef = useRef(false);
-  const climbRef = useRef({
+  const hoverAnimRef = useRef({
     mixer: null,
-    climbAction: null,
+    hoverAction: null,
     idleAction: null,
     blend: 0,
     elapsed: 0,
@@ -132,15 +132,16 @@ export default function Model({
   const modelPath = model.path ?? `/models/${model.name}/scene.gltf`;
   const { scene, animations } = useGLTF(modelPath);
 
-  const climbClip = useMemo(
-    () => animations?.find((clip) => /^climb$/i.test(clip.name)) ?? null,
+  const hoverClip = useMemo(
+    () => animations?.find((clip) => /^onhover$/i.test(clip.name)) ?? null,
     [animations]
   );
-  const climbIdleClip = useMemo(
-    () => animations?.find((clip) => /^climbidle$/i.test(clip.name)) ?? null,
+  const idleClip = useMemo(
+    () => animations?.find((clip) => /^idle$/i.test(clip.name)) ?? null,
     [animations]
   );
-  const hasClimbAnimation = Boolean(climbClip);
+  const hasHoverAnimation = Boolean(hoverClip);
+  const shouldLoopHover = model.hoverLoop !== false;
 
   const shouldDance = !overlayOpen && isSelected;
 
@@ -156,52 +157,58 @@ export default function Model({
     }
   }, [shouldDance]);
 
-  // Set up AnimationMixer for any model with a "Climb" clip (using "ClimbIdle" instead of T-pose)
+  // Set up AnimationMixer for any model with an "onHover" clip (blending from "Idle" instead of T-pose)
   useEffect(() => {
-    const climb = climbRef.current;
-    if (!climbClip) {
-      resetClimbState(climb);
+    const anim = hoverAnimRef.current;
+    if (!hoverClip) {
+      resetHoverAnimState(anim);
       return;
     }
 
     const mixer = new THREE.AnimationMixer(scene);
-    const climbAction = mixer.clipAction(climbClip);
-    climbAction.setLoop(THREE.LoopRepeat, Infinity);
-    climbAction.clampWhenFinished = false;
-    climbAction.enabled = true;
+    const hoverAction = mixer.clipAction(hoverClip);
+    if (shouldLoopHover) {
+      hoverAction.setLoop(THREE.LoopRepeat, Infinity);
+      hoverAction.clampWhenFinished = false;
+    } else {
+      hoverAction.setLoop(THREE.LoopOnce, 1);
+      hoverAction.clampWhenFinished = true;
+    }
+    hoverAction.enabled = true;
 
     let idleAction = null;
-    if (climbIdleClip) {
-      idleAction = mixer.clipAction(climbIdleClip);
+    if (idleClip) {
+      idleAction = mixer.clipAction(idleClip);
       idleAction.setLoop(THREE.LoopRepeat, Infinity);
       idleAction.clampWhenFinished = false;
       idleAction.enabled = true;
       idleAction.setEffectiveWeight(1);
       idleAction.play();
 
-      climbAction.setEffectiveWeight(0);
-      climbAction.play();
+      hoverAction.setEffectiveWeight(0);
+      hoverAction.setEffectiveTimeScale(0);
+      hoverAction.play();
     } else {
-      climbAction.setEffectiveWeight(1);
-      climbAction.setEffectiveTimeScale(0);
-      climbAction.play();
+      hoverAction.setEffectiveWeight(1);
+      hoverAction.setEffectiveTimeScale(0);
+      hoverAction.play();
     }
 
     // Evaluate immediately so the model never flashes its T-pose rest state on mount
     mixer.update(0);
 
-    climb.mixer = mixer;
-    climb.climbAction = climbAction;
-    climb.idleAction = idleAction;
-    climb.blend = 0;
-    climb.elapsed = 0;
+    anim.mixer = mixer;
+    anim.hoverAction = hoverAction;
+    anim.idleAction = idleAction;
+    anim.blend = 0;
+    anim.elapsed = 0;
 
     return () => {
       mixer.stopAllAction();
       mixer.uncacheRoot(scene);
-      resetClimbState(climb);
+      resetHoverAnimState(anim);
     };
-  }, [scene, climbClip, climbIdleClip]);
+  }, [scene, hoverClip, idleClip, shouldLoopHover]);
 
   useEffect(() => {
     if (overlayOpen) {
@@ -247,7 +254,7 @@ export default function Model({
     center: [0, FLOOR_Y + 0.72, 0],
   }));
 
-  // Measure after ClimbIdle mixer evaluates so skinned models are measured in standing pose
+  // Measure after Idle mixer evaluates so skinned models are measured in standing pose
   useEffect(() => {
     const hoverGroup = hoverGroupRef.current;
     const modelGroup = modelRef.current;
@@ -299,7 +306,7 @@ export default function Model({
     });
 
     return () => cancelAnimationFrame(rafId);
-  }, [scene, climbClip, climbIdleClip, baseScale, modelOffsetY, baseRotationY]);
+  }, [scene, hoverClip, idleClip, baseScale, modelOffsetY, baseRotationY]);
 
   const handlePointerOver = (e) => {
     if (isMobile || e.pointerType === "touch") return;
@@ -350,7 +357,7 @@ export default function Model({
     }
   };
 
-  // Play embedded "Climb" animation if available; otherwise dance while hovered/selected
+  // Play embedded "onHover" animation if available; otherwise dance procedurally while hovered/selected
   useFrame((_, delta) => {
     const danceGroup = danceRef.current;
     const modelGroup = modelRef.current;
@@ -358,46 +365,62 @@ export default function Model({
 
     const dt = Math.min(delta, 0.1);
 
-    if (hasClimbAnimation) {
-      const climb = climbRef.current;
-      const isClimbing = isDancingRef.current;
-      const targetBlend = isClimbing ? 1 : 0;
-      const blendDamp = 1 - Math.exp(-9 * dt);
+    if (hasHoverAnimation) {
+      const anim = hoverAnimRef.current;
+      const isHoverActive = isDancingRef.current;
+      const targetBlend = isHoverActive ? 1 : 0;
+      const blendRate = isHoverActive ? 8.5 : 7.5;
+      const blendDamp = 1 - Math.exp(-blendRate * dt);
 
-      climb.blend = THREE.MathUtils.lerp(climb.blend, targetBlend, blendDamp);
-      if (climb.blend < 0.001 && !isClimbing) climb.blend = 0;
-      if (climb.blend > 0.999 && isClimbing) climb.blend = 1;
+      anim.blend = THREE.MathUtils.lerp(anim.blend, targetBlend, blendDamp);
+      if (anim.blend < 0.002 && !isHoverActive) anim.blend = 0;
+      if (anim.blend > 0.998 && isHoverActive) anim.blend = 1;
 
-      if (climb.mixer && climb.climbAction) {
-        if (climb.idleAction) {
-          climb.climbAction.setEffectiveWeight(climb.blend);
-          climb.idleAction.setEffectiveWeight(1 - climb.blend);
+      if (anim.mixer && anim.hoverAction) {
+        if (anim.idleAction) {
+          anim.hoverAction.setEffectiveWeight(anim.blend);
+          anim.idleAction.setEffectiveWeight(1 - anim.blend);
+
+          // Pause & reset onHover at beat 0 once fully blended back to Idle so the next hover starts cleanly
+          if (anim.blend === 0 && !isHoverActive) {
+            if (anim.hoverAction.time !== 0 || anim.hoverAction.paused) {
+              anim.hoverAction.reset();
+              anim.hoverAction.play();
+            }
+            anim.hoverAction.setEffectiveWeight(0);
+            anim.hoverAction.setEffectiveTimeScale(0);
+            anim.elapsed = 0;
+          } else if (isHoverActive) {
+            anim.hoverAction.setEffectiveTimeScale(1);
+          }
         } else {
-          climb.climbAction.setEffectiveWeight(1);
-          climb.climbAction.setEffectiveTimeScale(climb.blend);
+          anim.hoverAction.setEffectiveWeight(1);
+          anim.hoverAction.setEffectiveTimeScale(anim.blend);
         }
-        climb.mixer.update(dt);
-        if (isClimbing) {
-          climb.elapsed += dt;
+        anim.mixer.update(dt);
+        if (isHoverActive) {
+          anim.elapsed += dt;
         }
       }
 
-      // Subtle 3/4 yaw sway while climbing so arms, knees, and tails read clearly from front camera
-      const targetSpin = isClimbing
-        ? Math.sin(climb.elapsed * 1.1) * 0.36
-        : 0;
+      // Optional subtle 3/4 yaw sway while active so climbing arms, knees, and tails read clearly
+      const useHoverSway = model.hoverSway !== false;
+      const targetSpin =
+        isHoverActive && useHoverSway
+          ? Math.sin(anim.elapsed * 1.1) * 0.36
+          : 0;
       spinAngleRef.current = THREE.MathUtils.lerp(
         spinAngleRef.current,
         targetSpin,
         blendDamp
       );
-      if (!isClimbing && Math.abs(spinAngleRef.current) < 0.0005) {
+      if (!isHoverActive && Math.abs(spinAngleRef.current) < 0.0005) {
         spinAngleRef.current = 0;
       }
 
       if (ringRef.current) {
-        const targetRing = isClimbing
-          ? 1 + 0.1 * Math.pow(Math.abs(Math.sin(climb.elapsed * 2.2)), 2)
+        const targetRing = isHoverActive
+          ? 1 + 0.1 * Math.pow(Math.abs(Math.sin(anim.elapsed * 2.2)), 2)
           : 1;
         const s = THREE.MathUtils.lerp(
           ringRef.current.scale.x,
