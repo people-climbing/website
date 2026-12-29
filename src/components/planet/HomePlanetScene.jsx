@@ -18,10 +18,10 @@ import MonomoCharacter from "./MonomoCharacter";
 import HomePlanet from "./HomePlanet";
 
 const MAX_GROUND_SPEED = 2.65; // world units / sec across planet surface
-// Tilt the planet+Monomo rig forward toward the camera so Monomo sits right near
-// the center of the screen (lower on the globe) with curved horizon visible above and below.
-const PLANET_TILT_X = 0.45; // ~25.8 deg forward tilt
-const MONOMO_LOCAL_CENTER_Y = PLANET_RADIUS + 0.56;
+// Mild forward tilt + low 3/4 camera angle keeps Monomo dead-center on screen
+// while showing his face cleanly instead of looking down on the top of his head.
+const PLANET_TILT_X = 0.18; // ~10.3 deg forward tilt
+const MONOMO_LOCAL_CENTER_Y = PLANET_RADIUS + 0.62;
 const MONOMO_WORLD_CENTER_Y = MONOMO_LOCAL_CENTER_Y * Math.cos(PLANET_TILT_X);
 const MONOMO_WORLD_CENTER_Z = MONOMO_LOCAL_CENTER_Y * Math.sin(PLANET_TILT_X);
 
@@ -107,10 +107,10 @@ export default function HomePlanetScene({
   const distScale = isPortrait
     ? THREE.MathUtils.clamp(0.88 / Math.max(0.45, aspect), 1.15, 1.68)
     : 1;
-  const lookAtY = MONOMO_WORLD_CENTER_Y - (isPortrait ? 0.12 : 0.05);
+  const lookAtY = MONOMO_WORLD_CENTER_Y - (isPortrait ? 0.1 : 0.04);
   const lookAtZ = MONOMO_WORLD_CENTER_Z;
-  const camOffsetY = 3.85 * distScale;
-  const camOffsetZ = 6.25 * distScale;
+  const camOffsetY = 1.55 * distScale;
+  const camOffsetZ = 6.95 * distScale;
   const camBaseY = lookAtY + camOffsetY;
   const camBaseZ = lookAtZ + camOffsetZ;
 
