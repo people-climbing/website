@@ -1,0 +1,366 @@
+"use client";
+
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { PerspectiveCamera } from "@react-three/drei";
+import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
+import * as THREE from "three";
+
+import {
+  PLANET_RADIUS,
+  PLANET_SPOTS,
+  SPOT_ENTER_ANGLE,
+  SPOT_EXIT_ANGLE,
+} from "@/config/planet";
+import Ps2CrtEffect from "@/components/Ps2CrtEffect";
+import MonomoCharacter from "./MonomoCharacter";
+import HomePlanet from "./HomePlanet";
+
+const MAX_GROUND_SPEED = 2.65; // world units / sec across planet surface
+// Tilt the planet+Monomo rig forward toward the camera so Monomo sits right near
+// the center of the screen (lower on the globe) with curved horizon visible above and below.
+const PLANET_TILT_X = 0.45; // ~25.8 deg forward tilt
+const MONOMO_LOCAL_CENTER_Y = PLANET_RADIUS + 0.56;
+const MONOMO_WORLD_CENTER_Y = MONOMO_LOCAL_CENTER_Y * Math.cos(PLANET_TILT_X);
+const MONOMO_WORLD_CENTER_Z = MONOMO_LOCAL_CENTER_Y * Math.sin(PLANET_TILT_X);
+
+/**
+ * Tiny Katamari-style colorful distant moons drifting gently in deep space.
+ */
+function DistantCosmosProps() {
+  const groupRef = useRef(null);
+
+  const bodies = useMemo(
+    () => [
+      { pos: [-11, 6.5, -14], r: 0.72, color: "#ff8fb1", ring: true },
+      { pos: [12.5, 5.2, -16], r: 0.56, color: "#7bdff2", ring: false },
+      { pos: [-8.5, -5.8, -12], r: 0.44, color: "#f6df59", ring: false },
+      { pos: [9.2, -4.6, -13], r: 0.62, color: "#b8f2e6", ring: true },
+    ],
+    []
+  );
+
+  useFrame((state, delta) => {
+    if (!groupRef.current) return;
+    const t = state.clock.getElapsedTime();
+    const dt = Math.min(delta, 0.05);
+    groupRef.current.rotation.y += dt * 0.025;
+    groupRef.current.children.forEach((child, idx) => {
+      child.position.y =
+        bodies[idx].pos[1] + Math.sin(t * 0.6 + idx * 1.7) * 0.25;
+      child.rotation.y += dt * 0.22;
+    });
+  });
+
+  return (
+    <group ref={groupRef}>
+      {bodies.map((b, i) => (
+        <group key={i} position={b.pos}>
+          <mesh>
+            <icosahedronGeometry args={[b.r, 1]} />
+            <meshStandardMaterial
+              color={b.color}
+              emissive={b.color}
+              emissiveIntensity={0.22}
+              roughness={0.55}
+              flatShading
+            />
+          </mesh>
+          {b.ring && (
+            <mesh rotation={[Math.PI / 2.6, 0.35, 0]}>
+              <ringGeometry args={[b.r * 1.4, b.r * 1.82, 24]} />
+              <meshBasicMaterial
+                color={b.color}
+                transparent
+                opacity={0.42}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export default function HomePlanetScene({
+  inputRef,
+  activeSpotId,
+  onActiveSpotChange,
+  onDirectionChange,
+  onSpotClick,
+  onMonomoClick,
+  disabled = false,
+}) {
+  const cameraRef = useRef(null);
+  const globeRef = useRef(null);
+  const motionRef = useRef({ vx: 0, vz: 0, speed: 0 });
+  const activeSpotIdRef = useRef(activeSpotId);
+  const lastDirKeyRef = useRef("stopped");
+
+  const size = useThree((state) => state.size);
+  const aspect = size.height > 0 ? size.width / size.height : 1;
+  const isPortrait = aspect < 0.95;
+
+  const cameraFov = isPortrait ? 46 : 42;
+  const distScale = isPortrait
+    ? THREE.MathUtils.clamp(0.88 / Math.max(0.45, aspect), 1.15, 1.68)
+    : 1;
+  const lookAtY = MONOMO_WORLD_CENTER_Y - (isPortrait ? 0.12 : 0.05);
+  const lookAtZ = MONOMO_WORLD_CENTER_Z;
+  const camOffsetY = 3.85 * distScale;
+  const camOffsetZ = 6.25 * distScale;
+  const camBaseY = lookAtY + camOffsetY;
+  const camBaseZ = lookAtZ + camOffsetZ;
+
+  useEffect(() => {
+    activeSpotIdRef.current = activeSpotId;
+  }, [activeSpotId]);
+
+  useEffect(() => {
+    const cam = cameraRef.current;
+    if (!cam) return;
+    cam.fov = cameraFov;
+    cam.position.set(0, camBaseY, camBaseZ);
+    cam.lookAt(0, lookAtY, lookAtZ);
+    cam.updateProjectionMatrix();
+  }, [cameraFov, camBaseY, camBaseZ, lookAtY, lookAtZ]);
+
+  const scratch = useMemo(
+    () => ({
+      monomoWorld: new THREE.Vector3(),
+      axis: new THREE.Vector3(),
+      deltaQ: new THREE.Quaternion(),
+      spotLocal: PLANET_SPOTS.map((s) =>
+        new THREE.Vector3(...s.direction).normalize()
+      ),
+      spotWorld: new THREE.Vector3(),
+    }),
+    []
+  );
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const cam = cameraRef.current;
+    const globe = globeRef.current;
+    if (!cam || !globe) return;
+
+    // 1. Project Monomo's world center onto viewport pixels for exact mouse steering
+    scratch.monomoWorld.set(0, MONOMO_WORLD_CENTER_Y, MONOMO_WORLD_CENTER_Z);
+    scratch.monomoWorld.project(cam);
+    const charScreenX = (scratch.monomoWorld.x * 0.5 + 0.5) * size.width;
+    const charScreenY = (-scratch.monomoWorld.y * 0.5 + 0.5) * size.height;
+
+    const inp = inputRef.current;
+    if (inp) {
+      inp.charScreenX = charScreenX;
+      inp.charScreenY = charScreenY;
+    }
+
+    // 2. Resolve walking vector (vx = screen right, vz = screen down/toward camera)
+    let desiredVx = 0;
+    let desiredVz = 0;
+
+    if (!disabled && inp) {
+      const keys = inp.keys;
+      const kx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const kz = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+
+      if (kx !== 0 || kz !== 0) {
+        const len = Math.hypot(kx, kz);
+        desiredVx = kx / len;
+        desiredVz = kz / len;
+      } else if (inp.touchDragging) {
+        desiredVx = inp.touchVx;
+        desiredVz = inp.touchVz;
+      } else if (Math.hypot(inp.flickVx, inp.flickVz) > 0.02) {
+        desiredVx = inp.flickVx;
+        desiredVz = inp.flickVz;
+        const decay = Math.exp(-4.2 * dt);
+        inp.flickVx *= decay;
+        inp.flickVz *= decay;
+        if (Math.hypot(inp.flickVx, inp.flickVz) <= 0.02) {
+          inp.flickVx = 0;
+          inp.flickVz = 0;
+        }
+      } else if (inp.mouseActive && !inp.uiPaused) {
+        const dx = inp.mouseX - charScreenX;
+        const dy = inp.mouseY - charScreenY;
+        const dist = Math.hypot(dx, dy);
+        const stopRadius = THREE.MathUtils.clamp(
+          Math.min(size.width, size.height) * 0.088,
+          48,
+          76
+        );
+        const rampSpan = 135;
+
+        if (dist > stopRadius) {
+          const strength = THREE.MathUtils.clamp(
+            (dist - stopRadius) / rampSpan,
+            0.18,
+            1
+          );
+          desiredVx = (dx / dist) * strength;
+          desiredVz = (dy / dist) * strength;
+        }
+      }
+    }
+
+    const accelRate = Math.hypot(desiredVx, desiredVz) > 0.01 ? 10.5 : 8.5;
+    const blend = 1 - Math.exp(-accelRate * dt);
+    const motion = motionRef.current;
+    motion.vx += (desiredVx - motion.vx) * blend;
+    motion.vz += (desiredVz - motion.vz) * blend;
+    motion.speed = Math.hypot(motion.vx, motion.vz);
+
+    if (motion.speed < 0.008 && desiredVx === 0 && desiredVz === 0) {
+      motion.vx = 0;
+      motion.vz = 0;
+      motion.speed = 0;
+    }
+
+    // 3. Rotate the globe underneath Monomo's feet using world-space quaternions
+    if (motion.speed > 0.005) {
+      scratch.axis.set(-motion.vz, 0, motion.vx).normalize();
+      const angle = (motion.speed * MAX_GROUND_SPEED * dt) / PLANET_RADIUS;
+      scratch.deltaQ.setFromAxisAngle(scratch.axis, angle);
+      globe.quaternion.premultiply(scratch.deltaQ);
+      globe.quaternion.normalize();
+    }
+
+    // Subtle playful camera tilt following movement direction
+    const targetCamX = motion.vx * 0.45;
+    const targetCamY = camBaseY - motion.vz * 0.22;
+    const camBlend = 1 - Math.exp(-3.6 * dt);
+    cam.position.x += (targetCamX - cam.position.x) * camBlend;
+    cam.position.y += (targetCamY - cam.position.y) * camBlend;
+    cam.lookAt(0, lookAtY, lookAtZ);
+
+    // 4. Notify directional HUD chevrons only when primary direction changes
+    let dirKey = "stopped";
+    if (motion.speed > 0.1) {
+      if (Math.abs(motion.vx) >= Math.abs(motion.vz)) {
+        dirKey = motion.vx > 0 ? "right" : "left";
+      } else {
+        dirKey = motion.vz > 0 ? "down" : "up";
+      }
+    }
+    if (dirKey !== lastDirKeyRef.current) {
+      lastDirKeyRef.current = dirKey;
+      onDirectionChange?.(dirKey);
+    }
+
+    // 5. Check angular proximity to each landmark
+    let closestSpot = null;
+    let closestAngle = Infinity;
+
+    for (let i = 0; i < PLANET_SPOTS.length; i++) {
+      scratch.spotWorld
+        .copy(scratch.spotLocal[i])
+        .applyQuaternion(globe.quaternion);
+
+      const angle = Math.acos(
+        THREE.MathUtils.clamp(scratch.spotWorld.y, -1, 1)
+      );
+      if (angle < closestAngle) {
+        closestAngle = angle;
+        closestSpot = PLANET_SPOTS[i];
+      }
+    }
+
+    const currentId = activeSpotIdRef.current;
+    let nextSpot = null;
+
+    if (currentId) {
+      const currentSpotIdx = PLANET_SPOTS.findIndex((s) => s.id === currentId);
+      if (currentSpotIdx !== -1) {
+        scratch.spotWorld
+          .copy(scratch.spotLocal[currentSpotIdx])
+          .applyQuaternion(globe.quaternion);
+        const currentAngle = Math.acos(
+          THREE.MathUtils.clamp(scratch.spotWorld.y, -1, 1)
+        );
+        if (currentAngle < SPOT_EXIT_ANGLE) {
+          nextSpot = PLANET_SPOTS[currentSpotIdx];
+        }
+      }
+    }
+
+    if (!nextSpot && closestSpot && closestAngle < SPOT_ENTER_ANGLE) {
+      nextSpot = closestSpot;
+    }
+
+    const nextId = nextSpot ? nextSpot.id : null;
+    if (nextId !== currentId) {
+      activeSpotIdRef.current = nextId;
+      onActiveSpotChange?.(nextSpot);
+    }
+  });
+
+  return (
+    <>
+      <PerspectiveCamera
+        ref={cameraRef}
+        makeDefault
+        position={[0, camBaseY, camBaseZ]}
+        fov={cameraFov}
+        near={0.1}
+        far={220}
+      />
+
+      {/* Transparent backdrop lets CartProvider's global ASCII StarryBackground shine through */}
+      <DistantCosmosProps />
+
+      {/* Warm cheerful Katamari daylight key + cool cosmic rim light */}
+      <ambientLight intensity={0.44} />
+      <hemisphereLight args={["#e8f6ff", "#1a2820", 0.68]} />
+
+      <directionalLight
+        position={[7.5, 12.5, 8.5]}
+        intensity={2.05}
+        color="#fff8e8"
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-near={2}
+        shadow-camera-far={30}
+        shadow-camera-left={-6.5}
+        shadow-camera-right={6.5}
+        shadow-camera-top={6.5}
+        shadow-camera-bottom={-6.5}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.03}
+      />
+
+      <directionalLight
+        position={[-7, 4, -7]}
+        intensity={0.74}
+        color="#8cc4ff"
+      />
+
+      {/* Tilted Katamari diorama rig: places Monomo lower on the globe & centered on screen */}
+      <group rotation={[PLANET_TILT_X, 0, 0]}>
+        <HomePlanet
+          globeRef={globeRef}
+          activeSpotId={activeSpotId}
+          onSpotClick={onSpotClick}
+        />
+
+        <MonomoCharacter
+          position={[0, PLANET_RADIUS, 0]}
+          scale={0.74}
+          motionRef={motionRef}
+          isNearSpot={Boolean(activeSpotId)}
+          onClick={onMonomoClick}
+        />
+      </group>
+
+      {/* PS2-on-CRT postprocessing filter covering Monomo, globe, landmarks & distant moons */}
+      <EffectComposer multisampling={0}>
+        <Ps2CrtEffect />
+        <Bloom intensity={0.34} luminanceThreshold={1.08} mipmapBlur />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      </EffectComposer>
+    </>
+  );
+}

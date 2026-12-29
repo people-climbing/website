@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -85,7 +85,10 @@ function getDancePose(moveIndex, beat, dir) {
 export default function Model({
   model,
   idx,
-  gridWidth,
+  gridCols = 4,
+  gridRows = 2,
+  spacingX = 3.6,
+  spacingZ = 5.4,
   select,
   setHash,
   toggleOverlay,
@@ -108,7 +111,24 @@ export default function Model({
   const danceCycleRef = useRef(0);
   const isHoveredRef = useRef(false);
   const isDancingRef = useRef(false);
-  const { scene } = useGLTF(`/models/${model.name}/scene.gltf`);
+  const climbRef = useRef({
+    mixer: null,
+    climbAction: null,
+    idleAction: null,
+    blend: 0,
+    elapsed: 0,
+  });
+  const { scene, animations } = useGLTF(`/models/${model.name}/scene.gltf`);
+
+  const climbClip = useMemo(
+    () => animations?.find((clip) => /^climb$/i.test(clip.name)) ?? null,
+    [animations]
+  );
+  const climbIdleClip = useMemo(
+    () => animations?.find((clip) => /^climbidle$/i.test(clip.name)) ?? null,
+    [animations]
+  );
+  const hasClimbAnimation = Boolean(climbClip);
 
   const shouldDance = !overlayOpen && isSelected;
 
@@ -123,6 +143,61 @@ export default function Model({
       isDancingRef.current = false;
     }
   }, [shouldDance]);
+
+  // Set up AnimationMixer for any model with a "Climb" clip (using "ClimbIdle" instead of T-pose)
+  useEffect(() => {
+    const climb = climbRef.current;
+    if (!climbClip) {
+      climb.mixer = null;
+      climb.climbAction = null;
+      climb.idleAction = null;
+      climb.blend = 0;
+      climb.elapsed = 0;
+      return;
+    }
+
+    const mixer = new THREE.AnimationMixer(scene);
+    const climbAction = mixer.clipAction(climbClip);
+    climbAction.setLoop(THREE.LoopRepeat, Infinity);
+    climbAction.clampWhenFinished = false;
+    climbAction.enabled = true;
+
+    let idleAction = null;
+    if (climbIdleClip) {
+      idleAction = mixer.clipAction(climbIdleClip);
+      idleAction.setLoop(THREE.LoopRepeat, Infinity);
+      idleAction.clampWhenFinished = false;
+      idleAction.enabled = true;
+      idleAction.setEffectiveWeight(1);
+      idleAction.play();
+
+      climbAction.setEffectiveWeight(0);
+      climbAction.play();
+    } else {
+      climbAction.setEffectiveWeight(1);
+      climbAction.setEffectiveTimeScale(0);
+      climbAction.play();
+    }
+
+    // Evaluate immediately so the model never flashes its T-pose rest state on mount
+    mixer.update(0);
+
+    climb.mixer = mixer;
+    climb.climbAction = climbAction;
+    climb.idleAction = idleAction;
+    climb.blend = 0;
+    climb.elapsed = 0;
+
+    return () => {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(scene);
+      climb.mixer = null;
+      climb.climbAction = null;
+      climb.idleAction = null;
+      climb.blend = 0;
+      climb.elapsed = 0;
+    };
+  }, [scene, climbClip, climbIdleClip]);
 
   useEffect(() => {
     if (overlayOpen) {
@@ -143,19 +218,18 @@ export default function Model({
       if (node.isSkinnedMesh) {
         node.boundingBox = null;
         node.boundingSphere = null;
+        node.frustumCulled = false;
       }
     });
   }, [scene]);
 
-  // Calculate grid position
-  const row = Math.floor(idx / gridWidth);
-  const col = idx % gridWidth;
+  // Calculate centered grid position for any gridCols x gridRows layout
+  const row = Math.floor(idx / gridCols);
+  const col = idx % gridCols;
   const danceDir = (row + col) % 2 === 0 ? 1 : -1;
 
-  // Center the grid: (col - 1) * spacing, (row - 1) * spacing
-  const spacing = 5;
-  const x = (col - 1) * spacing;
-  const z = (row - 1) * spacing;
+  const x = (col - (gridCols - 1) / 2) * spacingX;
+  const z = (row - (gridRows - 1) / 2) * spacingZ;
 
   // Base floor height is -1
   const floorY = -1;
@@ -163,6 +237,67 @@ export default function Model({
   const modelOffsetY = model.relativeOffsetY / 100;
   const baseScale = model.relativeScale / 100;
   const baseRotationY = model.relativeRotationY ?? 0;
+
+  // Tight per-model hitbox fitted to the actual scaled resting bounds so hover
+  // never floats above shorter models or blocks the row behind them.
+  const [hitbox, setHitbox] = useState(() => ({
+    size: [1.45, 1.45, 1.45],
+    center: [0, floorY + 0.72, 0],
+  }));
+
+  // Measure after ClimbIdle mixer evaluates so skinned models are measured in standing pose
+  useEffect(() => {
+    const hoverGroup = hoverGroupRef.current;
+    const modelGroup = modelRef.current;
+    if (!hoverGroup || !modelGroup) return;
+
+    hoverGroup.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(modelGroup);
+    if (box.isEmpty()) return;
+
+    const hoverWorldPos = new THREE.Vector3();
+    hoverGroup.getWorldPosition(hoverWorldPos);
+    box.translate(hoverWorldPos.negate());
+
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    if (
+      !Number.isFinite(size.x) ||
+      !Number.isFinite(size.y) ||
+      !Number.isFinite(size.z) ||
+      size.y < 0.05 ||
+      size.y > 10
+    ) {
+      return;
+    }
+
+    const padXZ = 0.28;
+    const padY = 0.12;
+    const nextW = THREE.MathUtils.clamp(size.x + padXZ, 0.9, 2.15);
+    const nextH = THREE.MathUtils.clamp(size.y + padY, 0.85, 2.05);
+    const nextD = THREE.MathUtils.clamp(size.z + padXZ, 0.9, 1.95);
+    const clampedCenterY = THREE.MathUtils.clamp(
+      center.y,
+      floorY + nextH * 0.45,
+      floorY + 1.1
+    );
+
+    const rafId = requestAnimationFrame(() => {
+      setHitbox({
+        size: [nextW, nextH, nextD],
+        center: [
+          THREE.MathUtils.clamp(center.x, -0.45, 0.45),
+          clampedCenterY,
+          THREE.MathUtils.clamp(center.z, -0.45, 0.45),
+        ],
+      });
+    });
+
+    return () => cancelAnimationFrame(rafId);
+  }, [scene, climbClip, climbIdleClip, baseScale, modelOffsetY, baseRotationY, floorY]);
 
   const handlePointerOver = (e) => {
     if (isMobile) {
@@ -226,13 +361,67 @@ export default function Model({
     }
   };
 
-  // Dance while hovered or keyboard-selected; fall back with gravity and settle forward otherwise
+  // Play embedded "Climb" animation if available; otherwise dance while hovered/selected
   useFrame((_, delta) => {
     const danceGroup = danceRef.current;
     const modelGroup = modelRef.current;
     if (!danceGroup || !modelGroup) return;
 
     const dt = Math.min(delta, 0.1);
+
+    if (hasClimbAnimation) {
+      const climb = climbRef.current;
+      const isClimbing = isDancingRef.current;
+      const targetBlend = isClimbing ? 1 : 0;
+      const blendDamp = 1 - Math.exp(-9 * dt);
+
+      climb.blend = THREE.MathUtils.lerp(climb.blend, targetBlend, blendDamp);
+      if (climb.blend < 0.001 && !isClimbing) climb.blend = 0;
+      if (climb.blend > 0.999 && isClimbing) climb.blend = 1;
+
+      if (climb.mixer && climb.climbAction) {
+        if (climb.idleAction) {
+          climb.climbAction.setEffectiveWeight(climb.blend);
+          climb.idleAction.setEffectiveWeight(1 - climb.blend);
+          climb.mixer.update(dt);
+        } else {
+          climb.climbAction.setEffectiveWeight(1);
+          climb.climbAction.setEffectiveTimeScale(climb.blend);
+          climb.mixer.update(dt);
+        }
+        if (isClimbing) {
+          climb.elapsed += dt;
+        }
+      }
+
+      // Subtle 3/4 yaw sway while climbing so arms, knees, and tails read clearly from front camera
+      const targetSpin = isClimbing
+        ? Math.sin(climb.elapsed * 1.1) * 0.36
+        : 0;
+      spinAngleRef.current = THREE.MathUtils.lerp(
+        spinAngleRef.current,
+        targetSpin,
+        blendDamp
+      );
+      if (!isClimbing && Math.abs(spinAngleRef.current) < 0.0005) {
+        spinAngleRef.current = 0;
+      }
+
+      if (ringRef.current) {
+        const targetRing = isClimbing
+          ? 1 + 0.1 * Math.pow(Math.abs(Math.sin(climb.elapsed * 2.2)), 2)
+          : 1;
+        const s = THREE.MathUtils.lerp(
+          ringRef.current.scale.x,
+          targetRing,
+          blendDamp
+        );
+        ringRef.current.scale.set(s, s, 1);
+      }
+
+      modelGroup.rotation.y = baseRotationY + spinAngleRef.current;
+      return;
+    }
 
     if (isDancingRef.current) {
       danceTimeRef.current += dt;
@@ -364,9 +553,9 @@ export default function Model({
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
       >
-        {/* Stationary invisible column kept active so taps and hovers never miss narrow geometry */}
-        <mesh position={[0, floorY + 1.15, 0]}>
-          <cylinderGeometry args={[1.25, 1.25, 2.5, 16]} />
+        {/* Stationary tightly-fitted hitbox so hover matches each model's real silhouette */}
+        <mesh position={hitbox.center}>
+          <boxGeometry args={hitbox.size} />
           <meshBasicMaterial
             color="#000000"
             colorWrite={false}

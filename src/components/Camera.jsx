@@ -9,6 +9,11 @@ export default function Camera({
   rollStrength = 1,
   targetPointer = null,
   responsivePortrait = false,
+  basePosition = [0, 12, 12],
+  lookAt = [0, 0, 0],
+  fov = 50,
+  portraitFov = 56,
+  targetHalfWidth = 7.2,
 }) {
   const cameraRef = useRef(null);
   const smoothedPointerRef = useRef({ x: 0, y: 0 });
@@ -16,25 +21,28 @@ export default function Camera({
 
   const aspect = size.height > 0 ? size.width / size.height : 1;
   const isPortrait = responsivePortrait && aspect < 1;
-  const effectiveFov = isPortrait ? 56 : 50;
+  const effectiveFov = isPortrait ? portraitFov : fov;
+
+  const [bx, by, bz] = basePosition;
+  const [lx, ly, lz] = lookAt;
 
   let distanceScale = 1;
-  if (isPortrait) {
-    // Keep all 3 columns comfortably inside narrow portrait viewports
-    const targetHalfWidth = 7.2;
-    const baseDistance = Math.hypot(12, 12);
+  if (responsivePortrait) {
+    // Keep all columns comfortably inside narrow or portrait viewports
+    const baseDistance = Math.hypot(bx - lx, by - ly, bz - lz);
     const halfTan = Math.tan(THREE.MathUtils.degToRad(effectiveFov / 2));
     const minDistanceForWidth =
       targetHalfWidth / Math.max(0.25, halfTan * aspect);
     distanceScale = THREE.MathUtils.clamp(
-      minDistanceForWidth / baseDistance,
+      minDistanceForWidth / Math.max(0.001, baseDistance),
       1,
-      2.2
+      2.6
     );
   }
 
-  const baseY = 12 * distanceScale;
-  const baseZ = 12 * distanceScale;
+  const baseX = lx + (bx - lx) * distanceScale;
+  const baseY = ly + (by - ly) * distanceScale;
+  const baseZ = lz + (bz - lz) * distanceScale;
   // Scale portrait camera swing proportionally with pull-back distance so the
   // angular swoop and roll feel close to desktop without clipping side columns.
   const effectiveDistortion = isPortrait
@@ -46,10 +54,11 @@ export default function Camera({
     const cam = cameraRef.current;
     if (!cam) return;
     cam.fov = effectiveFov;
-    cam.position.set(0, baseY, baseZ);
-    cam.lookAt(0, 0, 0);
+    cam.position.set(baseX, baseY, baseZ);
+    cam.lookAt(lx, ly, lz);
+    cam.rotation.z = 0;
     cam.updateProjectionMatrix();
-  }, [effectiveFov, baseY, baseZ]);
+  }, [effectiveFov, baseX, baseY, baseZ, lx, ly, lz]);
 
   useFrame((state, delta) => {
     if (!mouseDistort) return;
@@ -67,7 +76,7 @@ export default function Camera({
     smoothed.y += (desiredY - smoothed.y) * alpha;
 
     // Slightly drift the camera to create a soft lens warp feeling.
-    const targetX = desiredX * effectiveDistortion;
+    const targetX = baseX + desiredX * effectiveDistortion;
     const verticalFactor = isPortrait ? 0.35 : 0.55;
     const targetY = baseY + desiredY * (effectiveDistortion * verticalFactor);
     const targetZ = baseZ + Math.abs(desiredX) * 0.35;
@@ -76,7 +85,7 @@ export default function Camera({
     cam.position.y += (targetY - cam.position.y) * alpha;
     cam.position.z += (targetZ - cam.position.z) * alpha;
 
-    cam.lookAt(smoothed.x * 0.9, smoothed.y * 0.5, 0);
+    cam.lookAt(lx + smoothed.x * 0.9, ly + smoothed.y * 0.5, lz);
     // Use a constant blend weight here because lookAt() resets rotation.z each
     // frame; multiplying by a frame-varying `alpha` causes visible roll jitter.
     cam.rotation.z = THREE.MathUtils.lerp(
@@ -90,10 +99,10 @@ export default function Camera({
     <PerspectiveCamera
       ref={cameraRef}
       makeDefault
-      position={[0, baseY, baseZ]}
+      position={[baseX, baseY, baseZ]}
       fov={effectiveFov}
       far={5000}
-      onUpdate={(self) => self.lookAt(0, 0, 0)}
+      onUpdate={(self) => self.lookAt(lx, ly, lz)}
     />
   );
 }

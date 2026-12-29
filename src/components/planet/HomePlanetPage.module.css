@@ -1,0 +1,230 @@
+.main {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  color: #ffffff;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.headerGuard {
+  position: relative;
+  z-index: 95;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  touch-action: none;
+  filter: none;
+  text-shadow: none;
+}
+
+.stage * {
+  filter: none;
+  text-shadow: none;
+}
+
+/* 4-direction retro movement HUD chevrons */
+.directionHud {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.chevron {
+  position: fixed;
+  font-size: 14px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.16);
+  transition:
+    color 0.16s ease,
+    transform 0.16s ease,
+    text-shadow 0.16s ease;
+  filter: none !important;
+}
+
+.chevronUp {
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.chevronDown {
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.chevronLeft {
+  left: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.chevronRight {
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.chevronActive {
+  color: #f6df59;
+  text-shadow:
+    0 0 12px rgba(246, 223, 89, 0.9),
+    0 0 24px rgba(246, 223, 89, 0.45);
+}
+
+.chevronUp.chevronActive {
+  transform: translateX(-50%) scale(1.3);
+}
+
+.chevronDown.chevronActive {
+  transform: translateX(-50%) scale(1.3);
+}
+
+.chevronLeft.chevronActive {
+  transform: translateY(-50%) scale(1.3);
+}
+
+.chevronRight.chevronActive {
+  transform: translateY(-50%) scale(1.3);
+}
+
+/* Active spot popup card */
+.spotAnchor {
+  position: fixed;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.spotCard {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 22px 15px;
+  border-radius: 6px;
+  border: 1.5px solid var(--spot-accent, #f6df59);
+  background: rgba(8, 10, 16, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 12px 36px rgba(0, 0, 0, 0.6),
+    0 0 26px color-mix(in srgb, var(--spot-accent, #f6df59) 30%, transparent);
+  text-align: center;
+  text-decoration: none;
+  color: #ffffff;
+  cursor: pointer;
+  filter: none !important;
+  text-shadow: none !important;
+  animation: spotPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
+}
+
+.spotCard:hover,
+.spotCard:focus-visible {
+  transform: translateY(-2px) scale(1.015);
+  background: rgba(14, 17, 26, 0.94);
+  box-shadow:
+    0 16px 42px rgba(0, 0, 0, 0.7),
+    0 0 34px color-mix(in srgb, var(--spot-accent, #f6df59) 46%, transparent);
+}
+
+.spotCard:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 4px;
+}
+
+.spotTitle {
+  font-size: clamp(16px, 2.4vw, 22px);
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  word-break: break-word;
+  text-shadow: var(--text-glow-strong);
+}
+
+.spotAction {
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--spot-accent, #f6df59) 60%, transparent);
+  background: color-mix(in srgb, var(--spot-accent, #f6df59) 14%, transparent);
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+}
+
+@keyframes spotPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 850px) {
+  .chevronUp {
+    top: 66px;
+  }
+
+  .chevronDown {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .chevronLeft {
+    left: 14px;
+  }
+
+  .chevronRight {
+    right: 14px;
+  }
+
+  .spotAnchor {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: min(380px, calc(100vw - 24px));
+  }
+
+  .spotCard {
+    padding: 13px 16px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotCard {
+    animation: none;
+  }
+}

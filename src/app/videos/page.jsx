@@ -16,6 +16,8 @@ import modelsConfig from "@/config/models";
 import Camera from "@/components/Camera";
 import Model from "@/components/Model";
 import Overlay from "@/components/Overlay";
+import PageHint from "@/components/PageHint";
+import Ps2CrtEffect from "@/components/Ps2CrtEffect";
 import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
 import { useCart } from "@/components/CartProvider";
@@ -57,22 +59,16 @@ function VideoClock() {
 }
 
 const MOBILE_MEDIA_QUERY = "(max-width: 768px), (pointer: coarse)";
-const GRID_SIZE = 3;
-
-function getCameraTargetForIndex(index) {
-  const row = Math.floor(index / GRID_SIZE);
-  const col = index % GRID_SIZE;
-  return {
-    x: (col - 1) * 0.7,
-    y: (1 - row) * 0.65,
-  };
-}
+const PORTRAIT_GRID_MEDIA_QUERY = "(max-aspect-ratio: 9/10)";
+const DESKTOP_GRID_COLS = 4;
+const MOBILE_GRID_COLS = 2;
+const SELECT_SFX_URL = "/sounds/select.wav";
 
 export default function VideoPage() {
   const { isOpen: isCartOpen } = useCart();
   const [isMobile, setIsMobile] = useState(false);
+  const [isPortraitGrid, setIsPortraitGrid] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [keyboardCameraTarget, setKeyboardCameraTarget] = useState(null);
   const [showOverlay, toggleOverlay] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(false);
   const [hash, setHash] = useState(null);
@@ -80,6 +76,11 @@ export default function VideoPage() {
   const [modelsReady, setModelsReady] = useState(
     () => progress >= 100 && !isLoadingAssets
   );
+
+  const gridCols = isPortraitGrid ? MOBILE_GRID_COLS : DESKTOP_GRID_COLS;
+  const gridRows = Math.max(1, Math.ceil(modelsConfig.length / gridCols));
+  const spacingX = isPortraitGrid ? 3.5 : 3.6;
+  const spacingZ = isPortraitGrid ? 3.8 : 5.4;
 
   // Mobile gesture state: drag/swipe highlights models, tap anywhere opens selected
   const isSwipingRef = useRef(false);
@@ -96,19 +97,18 @@ export default function VideoPage() {
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const apply = (matches) => {
-      setIsMobile(matches);
-      if (matches) {
-        // Own camera target on mobile so raw pointerdown coords never jerk the camera
-        setKeyboardCameraTarget((prev) => prev || { x: 0, y: 0 });
-      }
+    const portraitMq = window.matchMedia(PORTRAIT_GRID_MEDIA_QUERY);
+    const apply = () => {
+      setIsMobile(mq.matches);
+      setIsPortraitGrid(portraitMq.matches);
     };
-    const rafId = requestAnimationFrame(() => apply(mq.matches));
-    const handleChange = (e) => apply(e.matches);
-    mq.addEventListener("change", handleChange);
+    const rafId = requestAnimationFrame(apply);
+    mq.addEventListener("change", apply);
+    portraitMq.addEventListener("change", apply);
     return () => {
       cancelAnimationFrame(rafId);
-      mq.removeEventListener("change", handleChange);
+      mq.removeEventListener("change", apply);
+      portraitMq.removeEventListener("change", apply);
     };
   }, []);
 
@@ -138,28 +138,175 @@ export default function VideoPage() {
       document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
 
+  const prevSelectedRef = useRef(null);
+  const sfxRef = useRef({
+    ctx: null,
+    buffer: null,
+    resumePromise: null,
+    pendingToken: 0,
+    hasUserGesture: false,
+    primed: false,
+  });
+
+  // Preload & decode the PS2 select chime for reliable low-latency playback on selection changes
+  useEffect(() => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    let cancelled = false;
+    const ctx = new AudioCtx();
+    const sfx = sfxRef.current;
+    sfx.ctx = ctx;
+    sfx.resumePromise = null;
+    sfx.pendingToken = 0;
+    sfx.primed = false;
+    sfx.hasUserGesture = Boolean(
+      ctx.state === "running" ||
+        navigator.userActivation?.hasBeenActive ||
+        navigator.userActivation?.isActive
+    );
+
+    const ensureRunning = () => {
+      if (ctx.state === "running") return Promise.resolve();
+      if (!sfx.resumePromise) {
+        sfx.resumePromise = ctx
+          .resume()
+          .catch(() => {})
+          .finally(() => {
+            sfx.resumePromise = null;
+          });
+      }
+      return sfx.resumePromise;
+    };
+
+    const primeHardware = () => {
+      if (sfx.primed || ctx.state === "closed") return;
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+        sfx.primed = true;
+      } catch {
+        // ignore if context cannot start yet
+      }
+    };
+
+    // Opportunistically resume on mount for browsers/profiles that allow site autoplay
+    if (ctx.state !== "running") {
+      ctx.resume().catch(() => {});
+    }
+
+    // Capture phase ensures unlock runs synchronously before keydown/pointer selection handlers
+    const unlock = () => {
+      sfx.hasUserGesture = true;
+      if (ctx.state !== "running") {
+        ensureRunning();
+      }
+      primeHardware();
+    };
+
+    const handleVisibilityResume = () => {
+      if (!document.hidden && sfx.hasUserGesture && ctx.state !== "running") {
+        ensureRunning();
+      }
+    };
+
+    window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
+    window.addEventListener("keydown", unlock, { capture: true, passive: true });
+    window.addEventListener("touchstart", unlock, { capture: true, passive: true });
+    window.addEventListener("click", unlock, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", handleVisibilityResume);
+
+    fetch(SELECT_SFX_URL)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((arr) => (arr && !cancelled ? ctx.decodeAudioData(arr) : null))
+      .then((decoded) => {
+        if (!cancelled && decoded) {
+          sfx.buffer = decoded;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pointerdown", unlock, { capture: true });
+      window.removeEventListener("keydown", unlock, { capture: true });
+      window.removeEventListener("touchstart", unlock, { capture: true });
+      window.removeEventListener("click", unlock, { capture: true });
+      document.removeEventListener("visibilitychange", handleVisibilityResume);
+      sfx.buffer = null;
+      sfx.ctx = null;
+      sfx.resumePromise = null;
+      sfx.primed = false;
+      ctx.close().catch(() => {});
+    };
+  }, []);
+
+  // Play the select chime once whenever the highlighted video changes
+  useEffect(() => {
+    const prev = prevSelectedRef.current;
+    prevSelectedRef.current = selected;
+
+    if (selected === null || selected === prev || showOverlay) return;
+
+    const sfx = sfxRef.current;
+    const { ctx, buffer } = sfx;
+    if (!ctx || !buffer) return;
+
+    const token = ++sfx.pendingToken;
+    const requestedAt = performance.now();
+
+    const triggerOnce = () => {
+      if (
+        !sfx.ctx ||
+        !sfx.buffer ||
+        sfx.ctx !== ctx ||
+        sfx.pendingToken !== token ||
+        sfx.ctx.state !== "running"
+      ) {
+        return;
+      }
+      // Drop stale chimes if resume only resolved much later on an unrelated click
+      if (performance.now() - requestedAt > 250) return;
+
+      const source = sfx.ctx.createBufferSource();
+      source.buffer = sfx.buffer;
+      source.connect(sfx.ctx.destination);
+      // Small 5ms schedule offset prevents the 80ms clip from getting swallowed on wake-up
+      source.start(sfx.ctx.currentTime + 0.005);
+    };
+
+    if (ctx.state === "running") {
+      triggerOnce();
+      return;
+    }
+
+    const canResume =
+      sfx.hasUserGesture ||
+      Boolean(
+        navigator.userActivation?.hasBeenActive ||
+          navigator.userActivation?.isActive
+      );
+
+    if (!canResume) return;
+
+    const pendingResume =
+      sfx.resumePromise ||
+      (sfx.resumePromise = ctx
+        .resume()
+        .catch(() => {})
+        .finally(() => {
+          sfx.resumePromise = null;
+        }));
+
+    pendingResume.then(triggerOnce);
+  }, [selected, showOverlay]);
+
   useEffect(() => {
     document.body.style.cursor = selected !== null ? "pointer" : "auto";
   }, [selected]);
-
-  // On desktop, return camera sway control to the mouse when the pointer moves
-  useEffect(() => {
-    if (!keyboardCameraTarget || isMobile) return;
-    let startX = null;
-    let startY = null;
-    const handlePointerMove = (e) => {
-      if (startX === null) {
-        startX = e.clientX;
-        startY = e.clientY;
-        return;
-      }
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 4) {
-        setKeyboardCameraTarget(null);
-      }
-    };
-    window.addEventListener("pointermove", handlePointerMove);
-    return () => window.removeEventListener("pointermove", handlePointerMove);
-  }, [keyboardCameraTarget, isMobile]);
 
   const map = useMemo(() => [
     { name: "up", keys: ["ArrowUp", "w", "W"] },
@@ -170,38 +317,28 @@ export default function VideoPage() {
   ], []);
 
   const stepSelection = useCallback(
-    (direction, { moveCamera = true } = {}) => {
+    (direction) => {
       if (showOverlay || isCartOpen) return;
       setSelected((prev) => {
-        const current = prev === null ? 0 : prev;
         if (prev === null) {
-          if (moveCamera) {
-            setKeyboardCameraTarget(getCameraTargetForIndex(0));
-          }
           return 0;
         }
-        const row = Math.floor(current / GRID_SIZE);
-        const col = current % GRID_SIZE;
+        const row = Math.floor(prev / gridCols);
+        const col = prev % gridCols;
 
         let newRow = row;
         let newCol = col;
 
         if (direction === "up") newRow = Math.max(0, row - 1);
-        if (direction === "down") newRow = Math.min(GRID_SIZE - 1, row + 1);
+        if (direction === "down") newRow = Math.min(gridRows - 1, row + 1);
         if (direction === "left") newCol = Math.max(0, col - 1);
-        if (direction === "right") newCol = Math.min(GRID_SIZE - 1, col + 1);
+        if (direction === "right") newCol = Math.min(gridCols - 1, col + 1);
 
-        const newIndex = newRow * GRID_SIZE + newCol;
-        if (newIndex < modelsConfig.length) {
-          if (moveCamera) {
-            setKeyboardCameraTarget(getCameraTargetForIndex(newIndex));
-          }
-          return newIndex;
-        }
-        return current;
+        const newIndex = newRow * gridCols + newCol;
+        return newIndex < modelsConfig.length ? newIndex : prev;
       });
     },
-    [showOverlay, isCartOpen]
+    [showOverlay, isCartOpen, gridCols, gridRows]
   );
 
   const handleMobileSwipeHover = useCallback((idx) => {
@@ -231,26 +368,12 @@ export default function VideoPage() {
     (e) => {
       const g = mobileGestureRef.current;
       if (!isMobile || !g.active || g.pointerId !== e.pointerId) return;
-      const stepDx = e.clientX - g.lastX;
-      const stepDy = e.clientY - g.lastY;
       g.lastX = e.clientX;
       g.lastY = e.clientY;
       if (!isSwipingRef.current) {
         if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 14) {
           isSwipingRef.current = true;
         }
-      }
-      if (isSwipingRef.current) {
-        const w = window.innerWidth || 1;
-        const h = window.innerHeight || 1;
-        // Apply smooth relative finger delta instead of jumping to absolute screen coords
-        setKeyboardCameraTarget((prev) => {
-          const base = prev || { x: 0, y: 0 };
-          return {
-            x: Math.max(-1, Math.min(1, base.x + stepDx / (w * 0.45))),
-            y: Math.max(-1, Math.min(1, base.y - stepDy / (h * 0.45))),
-          };
-        });
       }
     },
     [isMobile]
@@ -275,12 +398,12 @@ export default function VideoPage() {
 
       if (wasSwiping) {
         suppressNextClickRef.current = true;
-        // Directional swipe in empty space -> step selection without snapping camera back
+        // Directional swipe in empty space -> step selection across the 4x2 grid
         if (!hoveredDuringSwipe && dist >= 32) {
           if (Math.abs(dx) >= Math.abs(dy)) {
-            stepSelection(dx > 0 ? "right" : "left", { moveCamera: false });
+            stepSelection(dx > 0 ? "right" : "left");
           } else {
-            stepSelection(dy > 0 ? "down" : "up", { moveCamera: false });
+            stepSelection(dy > 0 ? "down" : "up");
           }
         }
       }
@@ -314,7 +437,6 @@ export default function VideoPage() {
     setHash(null);
     if (!isMobile) {
       setSelected(null);
-      setKeyboardCameraTarget(null);
     }
   }, [isMobile]);
 
@@ -336,11 +458,11 @@ export default function VideoPage() {
         <SiteHeader fixed showCart />
 
         {!showOverlay && (
-          <p className={styles.mobileHint} aria-hidden="true">
+          <PageHint mobileOnly offset="belowHud">
             swipe to select
             <br />
             tap to play selected
-          </p>
+          </PageHint>
         )}
 
         {/* Persistent UI elements */}
@@ -366,8 +488,11 @@ export default function VideoPage() {
           >
             <Suspense fallback={null}>
               <Camera
-                mouseDistort
-                targetPointer={keyboardCameraTarget}
+                basePosition={isPortraitGrid ? [0, 12.6, 17.4] : [0, 7.6, 16.0]}
+                lookAt={isPortraitGrid ? [0, -0.35, 0] : [0, -0.1, 0]}
+                fov={isPortraitGrid ? 38 : 36}
+                portraitFov={38}
+                targetHalfWidth={isPortraitGrid ? 3.65 : 7.4}
                 responsivePortrait
               />
               
@@ -403,7 +528,10 @@ export default function VideoPage() {
                     key={model.name}
                     model={model}
                     idx={idx}
-                    gridWidth={GRID_SIZE}
+                    gridCols={gridCols}
+                    gridRows={gridRows}
+                    spacingX={spacingX}
+                    spacingZ={spacingZ}
                     select={setSelected}
                     toggleOverlay={toggleOverlay}
                     setHash={setHash}
@@ -418,10 +546,11 @@ export default function VideoPage() {
 
               {!showOverlay && (
                 <EffectComposer multisampling={0}>
-                  <Bloom 
-                    intensity={0.4} 
-                    luminanceThreshold={1.15} 
-                    mipmapBlur 
+                  <Ps2CrtEffect />
+                  <Bloom
+                    intensity={0.46}
+                    luminanceThreshold={1.08}
+                    mipmapBlur
                   />
                   <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
                 </EffectComposer>
