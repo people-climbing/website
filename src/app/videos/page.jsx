@@ -63,6 +63,8 @@ const PORTRAIT_GRID_MEDIA_QUERY = "(max-aspect-ratio: 9/10)";
 const DESKTOP_GRID_COLS = 4;
 const MOBILE_GRID_COLS = 2;
 const SELECT_SFX_URL = "/sounds/select.wav";
+const DRAG_STEP_PX = 56;
+const FLICK_MIN_PX = 24;
 
 export default function VideoPage() {
   const { isOpen: isCartOpen } = useCart();
@@ -82,17 +84,17 @@ export default function VideoPage() {
   const spacingX = isPortraitGrid ? 3.5 : 3.6;
   const spacingZ = isPortraitGrid ? 3.8 : 5.4;
 
-  // Mobile gesture state: drag/swipe highlights models, tap anywhere opens selected
-  const isSwipingRef = useRef(false);
+  // Mobile gesture state: drag/swipe anywhere steps selection; tap only opens selected video
   const suppressNextClickRef = useRef(false);
   const mobileGestureRef = useRef({
     active: false,
     pointerId: null,
     startX: 0,
     startY: 0,
-    lastX: 0,
-    lastY: 0,
-    hoveredDuringSwipe: false,
+    anchorX: 0,
+    anchorY: 0,
+    moved: false,
+    stepped: false,
   });
 
   useEffect(() => {
@@ -341,24 +343,21 @@ export default function VideoPage() {
     [showOverlay, isCartOpen, gridCols, gridRows]
   );
 
-  const handleMobileSwipeHover = useCallback((idx) => {
-    mobileGestureRef.current.hoveredDuringSwipe = true;
-    setSelected((prev) => (prev === idx ? prev : idx));
-  }, []);
-
   const handleGridPointerDownCapture = useCallback(
     (e) => {
-      if (!isMobile || showOverlay || isCartOpen) return;
-      isSwipingRef.current = false;
+      if ((!isMobile && e.pointerType !== "touch") || showOverlay || isCartOpen) {
+        return;
+      }
       suppressNextClickRef.current = false;
       mobileGestureRef.current = {
         active: true,
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        hoveredDuringSwipe: false,
+        anchorX: e.clientX,
+        anchorY: e.clientY,
+        moved: false,
+        stepped: false,
       };
     },
     [isMobile, showOverlay, isCartOpen]
@@ -367,48 +366,68 @@ export default function VideoPage() {
   const handleGridPointerMoveCapture = useCallback(
     (e) => {
       const g = mobileGestureRef.current;
-      if (!isMobile || !g.active || g.pointerId !== e.pointerId) return;
-      g.lastX = e.clientX;
-      g.lastY = e.clientY;
-      if (!isSwipingRef.current) {
-        if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 14) {
-          isSwipingRef.current = true;
+      if (!g.active || g.pointerId !== e.pointerId) return;
+
+      if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 14) {
+        g.moved = true;
+      }
+
+      if (showOverlay || isCartOpen) return;
+
+      const dx = e.clientX - g.anchorX;
+      const dy = e.clientY - g.anchorY;
+      if (Math.hypot(dx, dy) >= DRAG_STEP_PX) {
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          stepSelection(dx > 0 ? "right" : "left");
+        } else {
+          stepSelection(dy > 0 ? "down" : "up");
         }
+        g.anchorX = e.clientX;
+        g.anchorY = e.clientY;
+        g.moved = true;
+        g.stepped = true;
       }
     },
-    [isMobile]
+    [showOverlay, isCartOpen, stepSelection]
   );
 
   const handleGridPointerUpCapture = useCallback(
     (e) => {
       const g = mobileGestureRef.current;
-      if (!isMobile || !g.active || g.pointerId !== e.pointerId) return;
+      if (!g.active || g.pointerId !== e.pointerId) return;
 
       const dx = e.clientX - g.startX;
       const dy = e.clientY - g.startY;
       const dist = Math.hypot(dx, dy);
-      const wasSwiping = isSwipingRef.current || dist > 18;
-      const hoveredDuringSwipe = g.hoveredDuringSwipe;
+      const wasDragOrSwipe = g.moved || g.stepped || dist > 16;
+      const alreadyStepped = g.stepped;
 
       g.active = false;
       g.pointerId = null;
-      isSwipingRef.current = false;
 
       if (showOverlay || isCartOpen) return;
 
-      if (wasSwiping) {
+      if (wasDragOrSwipe) {
         suppressNextClickRef.current = true;
-        // Directional swipe in empty space -> step selection across the 4x2 grid
-        if (!hoveredDuringSwipe && dist >= 32) {
+        // Short quick swipe/flick that didn't cross DRAG_STEP_PX -> step once
+        if (!alreadyStepped && dist >= FLICK_MIN_PX) {
           if (Math.abs(dx) >= Math.abs(dy)) {
             stepSelection(dx > 0 ? "right" : "left");
           } else {
             stepSelection(dy > 0 ? "down" : "up");
           }
         }
+      } else if (selected !== null) {
+        // Clean tap only ever opens the currently selected video
+        suppressNextClickRef.current = true;
+        const target = modelsConfig[selected];
+        if (target) {
+          setHash(target.hash);
+          toggleOverlay(true);
+        }
       }
     },
-    [isMobile, showOverlay, isCartOpen, stepSelection]
+    [showOverlay, isCartOpen, stepSelection, selected]
   );
 
   const handleGridClick = useCallback(() => {
@@ -428,7 +447,6 @@ export default function VideoPage() {
   const handleGridPointerCancelCapture = useCallback(() => {
     mobileGestureRef.current.active = false;
     mobileGestureRef.current.pointerId = null;
-    isSwipingRef.current = false;
     suppressNextClickRef.current = false;
   }, []);
 
@@ -538,8 +556,6 @@ export default function VideoPage() {
                     overlayOpen={showOverlay}
                     isSelected={selected === idx}
                     isMobile={isMobile}
-                    isSwipingRef={isSwipingRef}
-                    onMobileSwipeHover={handleMobileSwipeHover}
                   />
                 ))}
               </group>
