@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 const MONOMO_GLB_PATH = "/models/monomo/monomo.glb";
-const EYE_BLINK_UV_OFFSET = 0.14;
+// In mono-eyes.psd, open eye sits at u=0.125 and blink arc sits at u=0.375 (+0.25 U)
+const EYE_BLINK_UV_OFFSET_X = 0.25;
 
 function createContactShadowTexture() {
   if (typeof document === "undefined") return null;
@@ -139,6 +140,7 @@ export default function MonomoCharacter({
     yaw: 0,
     walkWeight: 0,
     waveWeight: 0,
+    walkTimeScale: 0.78,
     prevVx: 0,
     prevVz: 0,
     bendX: 0,
@@ -253,6 +255,11 @@ export default function MonomoCharacter({
       targetWave * (1 - anim.walkWeight),
       1 - Math.exp(-7 * dt)
     );
+    anim.walkTimeScale = THREE.MathUtils.lerp(
+      anim.walkTimeScale,
+      0.78 + speed * 0.92,
+      1 - Math.exp(-12 * dt)
+    );
     const idleWeight = Math.max(0, 1 - anim.walkWeight - anim.waveWeight);
 
     if (mixerState.mixer) {
@@ -261,7 +268,7 @@ export default function MonomoCharacter({
       }
       if (mixerState.walkAction) {
         mixerState.walkAction.setEffectiveWeight(anim.walkWeight);
-        mixerState.walkAction.setEffectiveTimeScale(0.78 + speed * 0.92);
+        mixerState.walkAction.setEffectiveTimeScale(anim.walkTimeScale);
       }
       if (mixerState.waveAction) {
         mixerState.waveAction.setEffectiveWeight(anim.waveWeight);
@@ -307,35 +314,35 @@ export default function MonomoCharacter({
       }
     }
 
-    // 4. Periodic blink by shifting eye texture to the blink row
+    // 4. Periodic blink by shifting eye texture horizontally to the artist's blink cell
     const eyeMap = mixerState.eyeMap;
     if (eyeMap) {
       if (anim.blinkRemaining > 0) {
         anim.blinkRemaining -= dt;
         if (anim.blinkRemaining <= 0 && anim.isBlinking) {
           anim.isBlinking = false;
-          eyeMap.offset.y = 0;
+          eyeMap.offset.x = 0;
         }
       } else {
         anim.blinkTimer -= dt;
         if (anim.blinkTimer <= 0) {
           anim.isBlinking = true;
-          anim.blinkRemaining = 0.11;
+          anim.blinkRemaining = 0.12;
           anim.blinkTimer = 2.6 + (Math.sin(t * 13.7) * 0.5 + 0.5) * 2.5;
-          const uvDir = eyeMap.flipY ? -1 : 1;
-          eyeMap.offset.y = EYE_BLINK_UV_OFFSET * uvDir;
+          eyeMap.offset.x = EYE_BLINK_UV_OFFSET_X;
         }
       }
     }
 
-    // 5. Subtle contact shadow pulse while walking
+    // 5. Smooth contact shadow pulse synced to Walk's 0.8s double-step cadence
     if (shadowRef.current) {
-      const walkPulse =
-        anim.walkWeight > 0.02
-          ? Math.abs(Math.cos((mixerState.walkAction?.time ?? 0) * Math.PI * 2.5)) *
-            anim.walkWeight *
-            0.12
-          : 0;
+      let walkPulse = 0;
+      if (anim.walkWeight > 0.02 && mixerState.walkAction) {
+        const duration = mixerState.walkAction.getClip().duration || 0.8;
+        const phase = (mixerState.walkAction.time / duration) * Math.PI * 2;
+        const smoothHop = 0.5 + 0.5 * Math.cos(phase * 2);
+        walkPulse = smoothHop * anim.walkWeight * 0.11;
+      }
       const shadowScale = 1 - walkPulse;
       shadowRef.current.scale.set(shadowScale, shadowScale, 1);
     }

@@ -8,12 +8,14 @@ const NOISE_HEIGHT = 120;
 const NOISE_FPS = 20;
 
 /**
- * Full-viewport SNES / Sony Trinitron CRT screen overlay rendered across every route:
- * - Crisp 240p horizontal scanlines + subtle vertical RGB aperture grille
+ * Full-viewport Sony Trinitron / PVM CRT screen overlay rendered across every route:
+ * - Subtle phosphor brightness & saturation boost so colors stay bright and vibrant
+ * - Soft, easy-on-the-eyes 240p horizontal scanlines + soft-light RGB aperture grille
  * - Lightweight 20fps animated phosphor warmth canvas (paused when hidden / reduced motion)
- * - Curved CRT tube corner vignette & subtle glass bezel shadow
+ * - Gentle curved CRT tube corner vignette & subtle glass sheen
  *
  * Strictly pointer-events: none so all 3D stages, forms, Stripe checkout, and links stay interactive.
+ * Rendered as top-level fixed layers (no isolated stacking wrapper) so soft-light layers blend cleanly with the page.
  */
 export default function GlobalCrtOverlay() {
   const canvasRef = useRef(null);
@@ -88,10 +90,19 @@ export default function GlobalCrtOverlay() {
   }, []);
 
   return (
-    <div className={styles.overlay} aria-hidden="true">
-      <canvas ref={canvasRef} className={styles.noiseCanvas} />
-      <div className={styles.scanlines} />
-      <div className={styles.vignette} />
-    </div>
+    <>
+      <div className={`${styles.layer} ${styles.vibrance}`} aria-hidden="true" />
+      <canvas
+        ref={canvasRef}
+        className={`${styles.layer} ${styles.noiseCanvas}`}
+        aria-hidden="true"
+      />
+      <div
+        className={`${styles.layer} ${styles.apertureGrille}`}
+        aria-hidden="true"
+      />
+      <div className={`${styles.layer} ${styles.scanlines}`} aria-hidden="true" />
+      <div className={`${styles.layer} ${styles.vignette}`} aria-hidden="true" />
+    </>
   );
 }
