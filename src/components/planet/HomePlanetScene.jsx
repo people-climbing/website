@@ -27,21 +27,18 @@ const MONOMO_LOCAL_CENTER_Y = PLANET_RADIUS + 0.62;
 const MONOMO_WORLD_CENTER_Y = MONOMO_LOCAL_CENTER_Y * Math.cos(PLANET_TILT_X);
 const MONOMO_WORLD_CENTER_Z = MONOMO_LOCAL_CENTER_Y * Math.sin(PLANET_TILT_X);
 
+const COSMOS_BODIES = [
+  { pos: [-11, 6.5, -14], r: 0.72, color: "#ff8fb1", ring: true },
+  { pos: [12.5, 5.2, -16], r: 0.56, color: "#7bdff2", ring: false },
+  { pos: [-8.5, -5.8, -12], r: 0.44, color: "#f6df59", ring: false },
+  { pos: [9.2, -4.6, -13], r: 0.62, color: "#b8f2e6", ring: true },
+];
+
 /**
  * Tiny Katamari-style colorful distant moons drifting gently in deep space.
  */
 function DistantCosmosProps() {
   const groupRef = useRef(null);
-
-  const bodies = useMemo(
-    () => [
-      { pos: [-11, 6.5, -14], r: 0.72, color: "#ff8fb1", ring: true },
-      { pos: [12.5, 5.2, -16], r: 0.56, color: "#7bdff2", ring: false },
-      { pos: [-8.5, -5.8, -12], r: 0.44, color: "#f6df59", ring: false },
-      { pos: [9.2, -4.6, -13], r: 0.62, color: "#b8f2e6", ring: true },
-    ],
-    []
-  );
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -50,14 +47,14 @@ function DistantCosmosProps() {
     groupRef.current.rotation.y += dt * 0.025;
     groupRef.current.children.forEach((child, idx) => {
       child.position.y =
-        bodies[idx].pos[1] + Math.sin(t * 0.6 + idx * 1.7) * 0.25;
+        COSMOS_BODIES[idx].pos[1] + Math.sin(t * 0.6 + idx * 1.7) * 0.25;
       child.rotation.y += dt * 0.22;
     });
   });
 
   return (
     <group ref={groupRef}>
-      {bodies.map((b, i) => (
+      {COSMOS_BODIES.map((b, i) => (
         <group key={i} position={b.pos}>
           <mesh>
             <icosahedronGeometry args={[b.r, 1]} />
@@ -165,10 +162,6 @@ export default function HomePlanetScene({
     const charScreenY = (-scratch.monomoWorld.y * 0.5 + 0.5) * size.height;
 
     const inp = inputRef.current;
-    if (inp) {
-      inp.charScreenX = charScreenX;
-      inp.charScreenY = charScreenY;
-    }
 
     // 2. Resolve walking vector (vx = screen right, vz = screen down/toward camera)
     let desiredVx = 0;
@@ -329,10 +322,14 @@ export default function HomePlanetScene({
     }
 
     // 5. Check angular proximity to each landmark
+    const currentId = activeSpotIdRef.current;
     let closestSpot = null;
     let closestAngle = Infinity;
+    let currentSpot = null;
+    let currentAngle = Infinity;
 
     for (let i = 0; i < PLANET_SPOTS.length; i++) {
+      const spot = PLANET_SPOTS[i];
       scratch.spotWorld
         .copy(scratch.spotLocal[i])
         .applyQuaternion(globe.quaternion);
@@ -342,27 +339,16 @@ export default function HomePlanetScene({
       );
       if (angle < closestAngle) {
         closestAngle = angle;
-        closestSpot = PLANET_SPOTS[i];
+        closestSpot = spot;
+      }
+      if (spot.id === currentId) {
+        currentSpot = spot;
+        currentAngle = angle;
       }
     }
 
-    const currentId = activeSpotIdRef.current;
-    let nextSpot = null;
-
-    if (currentId) {
-      const currentSpotIdx = PLANET_SPOTS.findIndex((s) => s.id === currentId);
-      if (currentSpotIdx !== -1) {
-        scratch.spotWorld
-          .copy(scratch.spotLocal[currentSpotIdx])
-          .applyQuaternion(globe.quaternion);
-        const currentAngle = Math.acos(
-          THREE.MathUtils.clamp(scratch.spotWorld.y, -1, 1)
-        );
-        if (currentAngle < SPOT_EXIT_ANGLE) {
-          nextSpot = PLANET_SPOTS[currentSpotIdx];
-        }
-      }
-    }
+    let nextSpot =
+      currentSpot && currentAngle < SPOT_EXIT_ANGLE ? currentSpot : null;
 
     if (!nextSpot && closestSpot && closestAngle < SPOT_ENTER_ANGLE) {
       nextSpot = closestSpot;

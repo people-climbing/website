@@ -149,7 +149,6 @@ export default function MonomoCharacter({
     velZ: 0,
     blinkTimer: 2.2,
     blinkRemaining: 0,
-    isBlinking: false,
   });
 
   const scratch = useMemo(
@@ -319,14 +318,12 @@ export default function MonomoCharacter({
     if (eyeMap) {
       if (anim.blinkRemaining > 0) {
         anim.blinkRemaining -= dt;
-        if (anim.blinkRemaining <= 0 && anim.isBlinking) {
-          anim.isBlinking = false;
+        if (anim.blinkRemaining <= 0) {
           eyeMap.offset.x = 0;
         }
       } else {
         anim.blinkTimer -= dt;
         if (anim.blinkTimer <= 0) {
-          anim.isBlinking = true;
           anim.blinkRemaining = 0.12;
           anim.blinkTimer = 2.6 + (Math.sin(t * 13.7) * 0.5 + 0.5) * 2.5;
           eyeMap.offset.x = EYE_BLINK_UV_OFFSET_X;

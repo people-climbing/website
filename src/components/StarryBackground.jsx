@@ -1,9 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef } from "react";
-import { Canvas } from "@react-three/fiber";
-import Background from "@/components/Background";
-import Camera from "@/components/Camera";
+import { useEffect, useRef } from "react";
 import styles from "./StarryBackground.module.css";
 
 const ASCII_CHARS = " .:-+*=%@#";
@@ -15,8 +12,7 @@ const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
  * AsciiRenderer look without a WebGL context, synchronous GPU readbacks
  * (`getImageData`), or per-frame `innerHTML` table rebuilds.
  */
-function AsciiStarfieldCanvas({
-  className,
+export default function StarryBackground({
   style,
   starCount = 15000,
   starFactor = 6.5,
@@ -133,54 +129,9 @@ function AsciiStarfieldCanvas({
   return (
     <canvas
       ref={canvasRef}
-      className={`${styles.canvas} ${className || ""}`.trim()}
+      className={styles.canvas}
       style={style}
       aria-hidden="true"
     />
-  );
-}
-
-export default function StarryBackground({
-  className,
-  style,
-  ascii = false,
-  starCount = 2500,
-  starFactor = 4,
-  starRadius = 100,
-  starDepth = 50,
-  starFade = true,
-  resolution = 0.22,
-}) {
-  if (ascii) {
-    return (
-      <AsciiStarfieldCanvas
-        className={className}
-        style={style}
-        starCount={starCount}
-        starFactor={starFactor}
-        resolution={resolution}
-      />
-    );
-  }
-
-  return (
-    <div className={`${styles.wrapper} ${className || ""}`.trim()} style={style}>
-      <Canvas
-        dpr={1}
-        performance={{ min: 0.5 }}
-        gl={{ antialias: false, powerPreference: "high-performance" }}
-      >
-        <Suspense fallback={null}>
-          <Background
-            count={starCount}
-            factor={starFactor}
-            radius={starRadius}
-            depth={starDepth}
-            fade={starFade}
-          />
-          <Camera />
-        </Suspense>
-      </Canvas>
-    </div>
   );
 }

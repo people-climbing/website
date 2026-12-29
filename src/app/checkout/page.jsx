@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { loadStripe } from "@stripe/stripe-js";
 
-import { useCart } from "@/components/CartProvider";
+import { formatMoney, useCart } from "@/components/CartProvider";
 import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
 import styles from "./page.module.css";
@@ -83,10 +83,6 @@ const CHECKOUT_APPEARANCE = {
     },
   },
 };
-
-function formatMoney(amount) {
-  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
-}
 
 export default function CheckoutPage() {
   const { items, hydrated, subtotal, createEmbeddedCheckoutSession } =

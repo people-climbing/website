@@ -1,30 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import { AsciiRenderer } from "@react-three/drei";
 import ScrollingBannerText from "./ScrollingBannerText";
 import styles from "./Overlay.module.css";
 
-const MOBILE_MEDIA_QUERY = "(max-width: 768px), (pointer: coarse)";
-
-export default function Overlay({ hash, onClose }) {
+export default function Overlay({ hash, isMobile = false, onClose }) {
   const mountedAtRef = useRef(0);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia(MOBILE_MEDIA_QUERY).matches
-      : false
-  );
 
   useEffect(() => {
     mountedAtRef.current = performance.now();
-  }, []);
-
-  useEffect(() => {
-    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const update = () => setIsMobile(mq.matches);
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
   }, []);
 
   const handleBackdropClick = () => {

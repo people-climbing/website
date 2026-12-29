@@ -6,7 +6,7 @@
  * - with style: `<slug>::<styleId>::<size>`
  * - without style: `<slug>::<size>`
  */
-export const SELF_FULFILLED_ITEMS = {
+const SELF_FULFILLED_ITEMS = {
   "find-your-own-line::og-run::l": {
     sku: "find-your-own-line::og-run::l",
     title: "FIND YOUR OWN LINE // OG RUN",
@@ -51,20 +51,6 @@ export async function getAllStock(db) {
 }
 
 /**
- * Build a prepared D1 statement to decrement stock for a self-fulfilled SKU
- * (safe to include in `db.batch([...])`).
- */
-export function buildDecrementStockStatement(db, sku, quantity) {
-  if (!db) return null;
-  const qty = Math.max(1, Number(quantity) || 1);
-  return db
-    .prepare(
-      "UPDATE inventory SET stock = MAX(0, stock - ?), updated_at = unixepoch() WHERE sku = ?"
-    )
-    .bind(qty, sku);
-}
-
-/**
  * Atomically decrement stock for a self-fulfilled SKU if sufficient stock exists;
  * if a concurrent checkout race depleted stock, clamps stock to 0 and returns
  * `{ oversold: true }` so the owner alert can flag the order immediately.
@@ -92,11 +78,4 @@ export async function decrementStockAtomic(db, sku, quantity) {
     .run();
 
   return { oversold: true };
-}
-
-/**
- * Atomically decrement stock for a self-fulfilled SKU after payment succeeds.
- */
-export async function decrementStock(db, sku, quantity) {
-  await decrementStockAtomic(db, sku, quantity);
 }

@@ -22,7 +22,7 @@ function appendFormParams(params, value, prefix) {
   params.append(prefix, String(value));
 }
 
-export function encodeCartMetadata(manifest) {
+function encodeCartMetadata(manifest) {
   const serialized = JSON.stringify(manifest);
   const metadata = {};
   let index = 0;
@@ -136,6 +136,25 @@ export function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
+export async function hmacSha256Hex(secret, message) {
+  const encoder = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuffer = await crypto.subtle.sign(
+    "HMAC",
+    cryptoKey,
+    encoder.encode(message)
+  );
+  return Array.from(new Uint8Array(sigBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /**
  * Verify Stripe's `Stripe-Signature` header (`t=...,v1=...`) using Web Crypto
  * HMAC-SHA256 with a 5-minute replay tolerance window.
@@ -170,25 +189,10 @@ export async function verifyStripeWebhookSignature(
     return false;
   }
 
-  const encoder = new TextEncoder();
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(webhookSecret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
+  const expectedHex = await hmacSha256Hex(
+    webhookSecret,
+    `${timestamp}.${rawBody}`
   );
-
-  const signedPayload = `${timestamp}.${rawBody}`;
-  const sigBuffer = await crypto.subtle.sign(
-    "HMAC",
-    cryptoKey,
-    encoder.encode(signedPayload)
-  );
-
-  const expectedHex = Array.from(new Uint8Array(sigBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 
   return signatures.some((sig) => timingSafeEqual(sig, expectedHex));
 }

@@ -8,7 +8,11 @@ import {
   useRef,
 } from "react";
 import { Canvas } from "@react-three/fiber";
-import { useProgress, KeyboardControls } from "@react-three/drei";
+import {
+  useProgress,
+  KeyboardControls,
+  useKeyboardControls,
+} from "@react-three/drei";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 
@@ -66,6 +70,20 @@ const SELECT_SFX_URL = "/sounds/select.wav";
 const DRAG_STEP_PX = 56;
 const FLICK_MIN_PX = 24;
 
+function resumeSfxContext(sfx) {
+  const { ctx } = sfx;
+  if (!ctx || ctx.state === "running") return Promise.resolve();
+  if (!sfx.resumePromise) {
+    sfx.resumePromise = ctx
+      .resume()
+      .catch(() => {})
+      .finally(() => {
+        sfx.resumePromise = null;
+      });
+  }
+  return sfx.resumePromise;
+}
+
 export default function VideoPage() {
   const { isOpen: isCartOpen } = useCart();
   const [isMobile, setIsMobile] = useState(false);
@@ -82,7 +100,13 @@ export default function VideoPage() {
   const gridCols = isPortraitGrid ? MOBILE_GRID_COLS : DESKTOP_GRID_COLS;
   const gridRows = Math.max(1, Math.ceil(modelsConfig.length / gridCols));
   const spacingX = isPortraitGrid ? 3.5 : 3.6;
-  const spacingZ = isPortraitGrid ? 3.8 : 5.4;
+  const spacingZ = isPortraitGrid
+    ? gridRows >= 5
+      ? 3.3
+      : 3.8
+    : gridRows >= 3
+      ? 4.1
+      : 5.4;
 
   // Mobile gesture state: drag/swipe anywhere steps selection; tap only opens selected video
   const suppressNextClickRef = useRef(false);
@@ -168,18 +192,7 @@ export default function VideoPage() {
         navigator.userActivation?.isActive
     );
 
-    const ensureRunning = () => {
-      if (ctx.state === "running") return Promise.resolve();
-      if (!sfx.resumePromise) {
-        sfx.resumePromise = ctx
-          .resume()
-          .catch(() => {})
-          .finally(() => {
-            sfx.resumePromise = null;
-          });
-      }
-      return sfx.resumePromise;
-    };
+    const ensureRunning = () => resumeSfxContext(sfx);
 
     const primeHardware = () => {
       if (sfx.primed || ctx.state === "closed") return;
@@ -294,16 +307,7 @@ export default function VideoPage() {
 
     if (!canResume) return;
 
-    const pendingResume =
-      sfx.resumePromise ||
-      (sfx.resumePromise = ctx
-        .resume()
-        .catch(() => {})
-        .finally(() => {
-          sfx.resumePromise = null;
-        }));
-
-    pendingResume.then(triggerOnce);
+    resumeSfxContext(sfx).then(triggerOnce);
   }, [selected, showOverlay]);
 
   useEffect(() => {
@@ -343,6 +347,30 @@ export default function VideoPage() {
     [showOverlay, isCartOpen, gridCols, gridRows]
   );
 
+  const openVideo = useCallback((videoHash) => {
+    setHash(videoHash);
+    toggleOverlay(true);
+  }, []);
+
+  const openSelectedVideo = useCallback(() => {
+    if (showOverlay || isCartOpen || selected === null) return;
+    const target = modelsConfig[selected];
+    if (target) {
+      openVideo(target.hash);
+    }
+  }, [showOverlay, isCartOpen, selected, openVideo]);
+
+  const stepByDelta = useCallback(
+    (dx, dy) => {
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        stepSelection(dx > 0 ? "right" : "left");
+      } else {
+        stepSelection(dy > 0 ? "down" : "up");
+      }
+    },
+    [stepSelection]
+  );
+
   const handleGridPointerDownCapture = useCallback(
     (e) => {
       if ((!isMobile && e.pointerType !== "touch") || showOverlay || isCartOpen) {
@@ -377,18 +405,14 @@ export default function VideoPage() {
       const dx = e.clientX - g.anchorX;
       const dy = e.clientY - g.anchorY;
       if (Math.hypot(dx, dy) >= DRAG_STEP_PX) {
-        if (Math.abs(dx) >= Math.abs(dy)) {
-          stepSelection(dx > 0 ? "right" : "left");
-        } else {
-          stepSelection(dy > 0 ? "down" : "up");
-        }
+        stepByDelta(dx, dy);
         g.anchorX = e.clientX;
         g.anchorY = e.clientY;
         g.moved = true;
         g.stepped = true;
       }
     },
-    [showOverlay, isCartOpen, stepSelection]
+    [showOverlay, isCartOpen, stepByDelta]
   );
 
   const handleGridPointerUpCapture = useCallback(
@@ -411,23 +435,15 @@ export default function VideoPage() {
         suppressNextClickRef.current = true;
         // Short quick swipe/flick that didn't cross DRAG_STEP_PX -> step once
         if (!alreadyStepped && dist >= FLICK_MIN_PX) {
-          if (Math.abs(dx) >= Math.abs(dy)) {
-            stepSelection(dx > 0 ? "right" : "left");
-          } else {
-            stepSelection(dy > 0 ? "down" : "up");
-          }
+          stepByDelta(dx, dy);
         }
       } else if (selected !== null) {
         // Clean tap only ever opens the currently selected video
         suppressNextClickRef.current = true;
-        const target = modelsConfig[selected];
-        if (target) {
-          setHash(target.hash);
-          toggleOverlay(true);
-        }
+        openSelectedVideo();
       }
     },
-    [showOverlay, isCartOpen, stepSelection, selected]
+    [showOverlay, isCartOpen, stepByDelta, selected, openSelectedVideo]
   );
 
   const handleGridClick = useCallback(() => {
@@ -436,13 +452,8 @@ export default function VideoPage() {
       suppressNextClickRef.current = false;
       return;
     }
-    if (selected === null) return;
-    const target = modelsConfig[selected];
-    if (target) {
-      setHash(target.hash);
-      toggleOverlay(true);
-    }
-  }, [isMobile, showOverlay, isCartOpen, selected]);
+    openSelectedVideo();
+  }, [isMobile, showOverlay, isCartOpen, openSelectedVideo]);
 
   const handleGridPointerCancelCapture = useCallback(() => {
     mobileGestureRef.current.active = false;
@@ -506,7 +517,15 @@ export default function VideoPage() {
           >
             <Suspense fallback={null}>
               <Camera
-                basePosition={isPortraitGrid ? [0, 12.6, 17.4] : [0, 7.6, 16.0]}
+                basePosition={
+                  isPortraitGrid
+                    ? gridRows >= 5
+                      ? [0, 13.4, 18.6]
+                      : [0, 12.6, 17.4]
+                    : gridRows >= 3
+                      ? [0, 8.2, 17.5]
+                      : [0, 7.6, 16.0]
+                }
                 lookAt={isPortraitGrid ? [0, -0.35, 0] : [0, -0.1, 0]}
                 fov={isPortraitGrid ? 38 : 36}
                 portraitFov={38}
@@ -551,8 +570,7 @@ export default function VideoPage() {
                     spacingX={spacingX}
                     spacingZ={spacingZ}
                     select={setSelected}
-                    toggleOverlay={toggleOverlay}
-                    setHash={setHash}
+                    onOpen={openVideo}
                     overlayOpen={showOverlay}
                     isSelected={selected === idx}
                     isMobile={isMobile}
@@ -572,33 +590,31 @@ export default function VideoPage() {
                 </EffectComposer>
               )}
 
-              <KeyboardHandler 
-                onMove={stepSelection} 
-                onSelect={() => {
-                  if (!showOverlay && !isCartOpen && selected !== null) {
-                    setHash(modelsConfig[selected].hash);
-                    toggleOverlay(true);
-                  }
-                }}
+              <KeyboardHandler
+                onMove={stepSelection}
+                onSelect={openSelectedVideo}
               />
             </Suspense>
           </Canvas>
         </div>
 
         {showOverlay && (
-          <Overlay hash={hash} onClose={handleOverlayClose} />
+          <Overlay
+            hash={hash}
+            isMobile={isMobile}
+            onClose={handleOverlayClose}
+          />
         )}
       </main>
     </KeyboardControls>
   );
 }
 
-import { useKeyboardControls } from "@react-three/drei";
 function KeyboardHandler({ onMove, onSelect }) {
   const [, get] = useKeyboardControls();
-  
+
   useEffect(() => {
-    const handleKeyDown = (e) => {
+    const handleKeyDown = () => {
       const { up, down, left, right, enter } = get();
       if (up) onMove("up");
       if (down) onMove("down");

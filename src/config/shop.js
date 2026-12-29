@@ -85,20 +85,6 @@ whenever difficulties arose concerning their journey, they just thought of the d
             alt: "find your own line og run back",
           },
         ],
-        priceMap: {
-          s:
-            process.env.NEXT_PUBLIC_FYOL_S_SHIRT_PRICE_ID ||
-            process.env.NEXT_PUBLIC_S_SHIRT_PRICE_ID,
-          m:
-            process.env.NEXT_PUBLIC_FYOL_M_SHIRT_PRICE_ID ||
-            process.env.NEXT_PUBLIC_M_SHIRT_PRICE_ID,
-          l:
-            process.env.NEXT_PUBLIC_FYOL_L_SHIRT_PRICE_ID ||
-            process.env.NEXT_PUBLIC_L_SHIRT_PRICE_ID,
-          xl:
-            process.env.NEXT_PUBLIC_FYOL_XL_SHIRT_PRICE_ID ||
-            process.env.NEXT_PUBLIC_XL_SHIRT_PRICE_ID,
-        },
       },
     ],
   },

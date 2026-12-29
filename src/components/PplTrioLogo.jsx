@@ -17,13 +17,9 @@ const SPOTTING_POSE = [
  * Header brand mark featuring three tiny ASCII figures spelling "p p l":
  * all chalking up at rest and spotting on hover.
  */
-export default function PplTrioLogo({ href = "/", className = "" }) {
+export default function PplTrioLogo() {
   return (
-    <Link
-      href={href}
-      className={`${styles.logo} ${className}`.trim()}
-      aria-label="PPL home"
-    >
+    <Link href="/" className={styles.logo} aria-label="PPL home">
       <pre className={`${styles.art} ${styles.rest}`} aria-hidden="true">
         {REST_POSE}
       </pre>

@@ -7,17 +7,10 @@ import {
   PLANET_SPOTS,
   PLANET_RADIUS,
   PLANET_SCENERY_PROPS,
+  createSeededRandom,
 } from "@/config/planet";
 
 const UP = new THREE.Vector3(0, 1, 0);
-
-function createSeededRandom(seedInit = 42069) {
-  let seed = seedInit;
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-}
 
 /**
  * Equirectangular UV projection matching Three.js SphereGeometry:
@@ -538,14 +531,19 @@ function SpotLandmark({ spot, isActive, onSpotClick }) {
               <boxGeometry args={[0.52, 0.42, 0.42]} />
               <meshStandardMaterial color="#a8b0bd" roughness={0.52} />
             </mesh>
-            {/* Glowing screen */}
-            <mesh position={[-0.04, 0.45, 0.215]}>
-              <boxGeometry args={[0.34, 0.27, 0.02]} />
+            {/* Dark CRT screen bezel */}
+            <mesh position={[-0.04, 0.45, 0.212]}>
+              <boxGeometry args={[0.37, 0.3, 0.014]} />
+              <meshStandardMaterial color="#222630" roughness={0.6} />
+            </mesh>
+            {/* Glowing cool-white / ice-blue CRT phosphor screen */}
+            <mesh position={[-0.04, 0.45, 0.218]}>
+              <boxGeometry args={[0.32, 0.25, 0.016]} />
               <meshStandardMaterial
-                color="#ff9b7d"
-                emissive="#ff7a59"
-                emissiveIntensity={isActive ? 1.15 : 0.45}
-                roughness={0.2}
+                color="#e4f6ff"
+                emissive="#9cd8ff"
+                emissiveIntensity={isActive ? 1.3 : 0.65}
+                roughness={0.15}
               />
             </mesh>
             {/* Channel knobs */}
@@ -565,42 +563,6 @@ function SpotLandmark({ spot, isActive, onSpotClick }) {
             <mesh position={[0.09, 0.78, -0.02]} rotation={[0, 0, -0.42]} castShadow>
               <cylinderGeometry args={[0.012, 0.016, 0.36, 8]} />
               <meshStandardMaterial color="#d8dde6" metalness={0.5} roughness={0.3} />
-            </mesh>
-          </group>
-        )}
-
-        {spot.kind === "boulder" && (
-          <group>
-            {/* Chunky sculpted climbing boulder */}
-            <mesh position={[0, 0.26, 0]} scale={[1.15, 0.98, 1.0]} castShadow>
-              <dodecahedronGeometry args={[0.36, 0]} />
-              <meshStandardMaterial color="#8d93a1" roughness={0.82} flatShading />
-            </mesh>
-            {/* Colorful climbing holds */}
-            <mesh position={[0.24, 0.24, 0.22]} castShadow>
-              <sphereGeometry args={[0.062, 10, 8]} />
-              <meshStandardMaterial color="#f6df59" roughness={0.42} />
-            </mesh>
-            <mesh position={[-0.22, 0.36, 0.18]} castShadow>
-              <sphereGeometry args={[0.058, 10, 8]} />
-              <meshStandardMaterial color="#ff6b57" roughness={0.42} />
-            </mesh>
-            <mesh position={[0.04, 0.46, 0.24]} castShadow>
-              <sphereGeometry args={[0.055, 10, 8]} />
-              <meshStandardMaterial color="#6eb4e2" roughness={0.42} />
-            </mesh>
-            <mesh position={[0.26, 0.42, -0.1]} castShadow>
-              <sphereGeometry args={[0.054, 10, 8]} />
-              <meshStandardMaterial color="#7de395" roughness={0.42} />
-            </mesh>
-            {/* Summit pennant flag */}
-            <mesh position={[0, 0.72, 0]} castShadow>
-              <cylinderGeometry args={[0.018, 0.02, 0.46, 8]} />
-              <meshStandardMaterial color="#f3f2ee" roughness={0.5} />
-            </mesh>
-            <mesh position={[0.13, 0.85, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-              <coneGeometry args={[0.095, 0.25, 4]} />
-              <meshStandardMaterial color="#7de395" roughness={0.4} />
             </mesh>
           </group>
         )}
@@ -692,7 +654,7 @@ function OrbitingClouds() {
 }
 
 /**
- * The rotating Katamari Damacy Home Planet sphere + scenery + 4 contact spots.
+ * The rotating Katamari Damacy Home Planet sphere + scenery + 3 contact spots.
  */
 export default function HomePlanet({
   globeRef,

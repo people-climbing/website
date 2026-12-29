@@ -189,17 +189,15 @@ export function PageTransitionProvider({ children }) {
     }
   }, [stopLoopInterval]);
 
-  const pushWave = useCallback((compact = false, replaceExisting = false) => {
+  const pushWave = useCallback(() => {
     const wave = {
       id: waveIdRef.current++,
       createdAt: Date.now(),
-      holds: buildTransitionHolds(compact),
+      holds: buildTransitionHolds(false),
     };
     setTransition((prev) => {
       const cutoff = wave.createdAt - WAVE_LIFETIME_MS;
-      const kept = replaceExisting
-        ? []
-        : prev.waves.filter((w) => w.createdAt >= cutoff).slice(-2);
+      const kept = prev.waves.filter((w) => w.createdAt >= cutoff).slice(-2);
       return {
         ...prev,
         waves: [...kept, wave],
@@ -287,7 +285,7 @@ export function PageTransitionProvider({ children }) {
       if (!loopIntervalRef.current) {
         loopIntervalRef.current = window.setInterval(() => {
           if (document.hidden) return;
-          pushWave(false, false);
+          pushWave();
         }, LOOP_WAVE_INTERVAL_MS);
       }
 
@@ -341,7 +339,7 @@ export function PageTransitionProvider({ children }) {
   );
 
   const navigate = useCallback(
-    (href, options = {}) => {
+    (href) => {
       if (!href) return;
 
       const currentNorm = normalizePathname(pathname);
@@ -355,7 +353,7 @@ export function PageTransitionProvider({ children }) {
 
       clearAllTimers();
 
-      const palette = options.palette || resolveTransitionPalette(targetNorm);
+      const palette = resolveTransitionPalette(targetNorm);
       const firstWave = {
         id: waveIdRef.current++,
         createdAt: Date.now(),
@@ -485,9 +483,8 @@ export function PageTransitionProvider({ children }) {
       navigate,
       acquireLoadingLock,
       releaseLoadingLock,
-      isTransitioning: transition.phase !== "idle",
     }),
-    [navigate, acquireLoadingLock, releaseLoadingLock, transition.phase]
+    [navigate, acquireLoadingLock, releaseLoadingLock]
   );
 
   const isActive = transition.phase !== "idle";

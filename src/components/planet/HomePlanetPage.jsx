@@ -47,8 +47,6 @@ export default function HomePlanetPage() {
     uiPaused: false,
     keyboardLockedMouseX: null,
     keyboardLockedMouseY: null,
-    charScreenX: 0,
-    charScreenY: 0,
     keys: {
       up: false,
       down: false,
@@ -140,10 +138,6 @@ export default function HomePlanetPage() {
     },
     [clearMovementInputs, navigate]
   );
-
-  const handleDirectionChange = useCallback((dir) => {
-    setMoveDir(dir);
-  }, []);
 
   // Keyboard navigation: Arrow keys + WASD to walk, Enter / Space to activate spot
   useEffect(() => {
@@ -303,6 +297,16 @@ export default function HomePlanetPage() {
     [isCartOpen]
   );
 
+  const handleStagePointerCancel = useCallback(() => {
+    touchGestureRef.current.active = false;
+    touchGestureRef.current.pointerId = null;
+    touchGestureRef.current.isDragging = false;
+    const inp = inputRef.current;
+    inp.touchDragging = false;
+    inp.touchVx = 0;
+    inp.touchVz = 0;
+  }, []);
+
   const handleStagePointerUp = useCallback(
     (e) => {
       if (e.pointerType === "mouse") return;
@@ -315,43 +319,28 @@ export default function HomePlanetPage() {
       const dist = Math.hypot(dx, dy);
       const elapsed = now - g.startTime;
       const wasDragging = g.isDragging || dist > 14;
+      const { velX, velY } = g;
 
-      g.active = false;
-      g.pointerId = null;
-      g.isDragging = false;
-
-      const inp = inputRef.current;
-      inp.touchDragging = false;
-      inp.touchVx = 0;
-      inp.touchVz = 0;
+      handleStagePointerCancel();
 
       if (isCartOpen) return;
 
       if (wasDragging) {
         suppressNextClickRef.current = true;
-        const vMag = Math.hypot(g.velX, g.velY);
+        const vMag = Math.hypot(velX, velY);
         if (vMag > 0.16) {
           const boost = Math.min(1.05, vMag * 0.95);
-          inp.flickVx = (g.velX / vMag) * boost;
-          inp.flickVz = (g.velY / vMag) * boost;
+          const inp = inputRef.current;
+          inp.flickVx = (velX / vMag) * boost;
+          inp.flickVz = (velY / vMag) * boost;
         }
       } else if (elapsed < 420 && activeSpotRef.current) {
         suppressNextClickRef.current = true;
         activateSpot(activeSpotRef.current);
       }
     },
-    [isCartOpen, activateSpot]
+    [isCartOpen, activateSpot, handleStagePointerCancel]
   );
-
-  const handleStagePointerCancel = useCallback(() => {
-    touchGestureRef.current.active = false;
-    touchGestureRef.current.pointerId = null;
-    touchGestureRef.current.isDragging = false;
-    const inp = inputRef.current;
-    inp.touchDragging = false;
-    inp.touchVx = 0;
-    inp.touchVz = 0;
-  }, []);
 
   const handleStagePointerLeave = useCallback((e) => {
     if (e.pointerType !== "mouse") return;
@@ -382,17 +371,6 @@ export default function HomePlanetPage() {
     },
     [isCartOpen, activateSpot]
   );
-
-  const handleMonomoClick = useCallback(() => {
-    if (isCartOpen) return;
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
-      return;
-    }
-    if (activeSpotRef.current) {
-      activateSpot(activeSpotRef.current);
-    }
-  }, [isCartOpen, activateSpot]);
 
   const pauseMouseForUi = useCallback(() => {
     inputRef.current.uiPaused = true;
@@ -513,9 +491,9 @@ export default function HomePlanetPage() {
               inputRef={inputRef}
               activeSpotId={activeSpot?.id || null}
               onActiveSpotChange={setActiveSpot}
-              onDirectionChange={handleDirectionChange}
+              onDirectionChange={setMoveDir}
               onSpotClick={handleSpotClick}
-              onMonomoClick={handleMonomoClick}
+              onMonomoClick={handleStageClick}
               disabled={isCartOpen}
             />
           </Suspense>

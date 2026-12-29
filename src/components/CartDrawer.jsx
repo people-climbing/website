@@ -3,12 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useCart } from "@/components/CartProvider";
+import { formatMoney, useCart } from "@/components/CartProvider";
 import styles from "./CartDrawer.module.css";
-
-function formatMoney(amount) {
-  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
-}
 
 /**
  * Cav Empt-inspired translucent cart panel styled in the shop's dark theme.

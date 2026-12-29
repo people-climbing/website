@@ -93,18 +93,12 @@
     0 0 24px rgba(246, 223, 89, 0.45);
 }
 
-.chevronUp.chevronActive {
-  transform: translateX(-50%) scale(1.3);
-}
-
+.chevronUp.chevronActive,
 .chevronDown.chevronActive {
   transform: translateX(-50%) scale(1.3);
 }
 
-.chevronLeft.chevronActive {
-  transform: translateY(-50%) scale(1.3);
-}
-
+.chevronLeft.chevronActive,
 .chevronRight.chevronActive {
   transform: translateY(-50%) scale(1.3);
 }

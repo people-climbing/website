@@ -5,7 +5,7 @@ export const SPOT_ENTER_ANGLE = 0.41;
 export const SPOT_EXIT_ANGLE = 0.48;
 
 // Monomo's footprint radius (world units along the planet surface)
-export const MONOMO_COLLIDER_RADIUS = 0.26;
+const MONOMO_COLLIDER_RADIUS = 0.26;
 
 function normalizeDir([x, y, z]) {
   const len = Math.hypot(x, y, z) || 1;
@@ -17,7 +17,7 @@ function angleBetween(a, b) {
   return Math.acos(dot);
 }
 
-function createSeededRandom(seedInit = 2026) {
+export function createSeededRandom(seedInit = 2026) {
   let seed = seedInit;
   return () => {
     seed = (seed * 16807) % 2147483647;
@@ -136,28 +136,17 @@ export const PLANET_SCENERY_PROPS = (() => {
  * Combined spherical colliders (landmarks + scenery props) with precomputed
  * angular exclusion radius (`minAngle`) and cosine threshold for fast checks.
  */
-export const PLANET_COLLIDERS = [
-  ...PLANET_SPOTS.map((spot) => {
-    const minAngle = (spot.colliderRadius + MONOMO_COLLIDER_RADIUS) / PLANET_RADIUS;
+export const PLANET_COLLIDERS = [...PLANET_SPOTS, ...PLANET_SCENERY_PROPS].map(
+  (entry) => {
+    const minAngle =
+      (entry.colliderRadius + MONOMO_COLLIDER_RADIUS) / PLANET_RADIUS;
     return {
-      id: spot.id,
-      kind: "landmark",
-      direction: spot.direction,
+      direction: entry.direction,
       minAngle,
       cosMinAngle: Math.cos(minAngle),
     };
-  }),
-  ...PLANET_SCENERY_PROPS.map((prop) => {
-    const minAngle = (prop.colliderRadius + MONOMO_COLLIDER_RADIUS) / PLANET_RADIUS;
-    return {
-      id: prop.id,
-      kind: "prop",
-      direction: prop.direction,
-      minAngle,
-      cosMinAngle: Math.cos(minAngle),
-    };
-  }),
-];
+  }
+);
 
 export function buildMailtoHref(spot) {
   if (!spot?.email) return "";

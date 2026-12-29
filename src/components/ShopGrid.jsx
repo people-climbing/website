@@ -68,6 +68,52 @@ function ItemRing({ pathId, ringText }) {
   );
 }
 
+function ShopCardMedia({
+  item,
+  holdAscii,
+  isHighlighted,
+  pathId,
+  dataMediaBox = false,
+  eagerPrimary = false,
+  eagerHover = false,
+}) {
+  return (
+    <div
+      className={styles.mediaBox}
+      data-media-box={dataMediaBox ? "true" : undefined}
+    >
+      <pre
+        className={styles.itemHold}
+        style={isHighlighted ? { color: item.blobColor } : undefined}
+        aria-hidden="true"
+      >
+        {holdAscii}
+      </pre>
+
+      <div className={styles.imageFrame}>
+        <Image
+          src={item.primaryImg.shopSrc || item.primaryImg.src}
+          alt={item.primaryImg.alt || item.title}
+          width={item.primaryImg.width || 768}
+          height={item.primaryImg.height || 768}
+          loading={eagerPrimary ? "eager" : undefined}
+          className={styles.primaryImg}
+        />
+        <Image
+          src={item.hoverImg.shopSrc || item.hoverImg.src}
+          alt={item.hoverImg.alt || `${item.title} back view`}
+          width={item.hoverImg.width || 768}
+          height={item.hoverImg.height || 768}
+          loading={eagerHover ? "eager" : undefined}
+          className={styles.hoverImg}
+        />
+      </div>
+
+      <ItemRing pathId={pathId} ringText={item.ringText} />
+    </div>
+  );
+}
+
 export default function ShopGrid({ catalogItems = [] }) {
   const items = useMemo(
     () =>
@@ -287,38 +333,14 @@ export default function ShopGrid({ catalogItems = [] }) {
               onFocus={(e) => handleEnter(item.id, e)}
               onBlur={() => handleLeave(item.id)}
             >
-              <div className={styles.mediaBox} data-media-box="true">
-                <pre
-                  className={styles.itemHold}
-                  style={isHovered ? { color: item.blobColor } : undefined}
-                  aria-hidden="true"
-                >
-                  {holdAscii}
-                </pre>
-
-                <div className={styles.imageFrame}>
-                  <Image
-                    src={item.primaryImg.shopSrc || item.primaryImg.src}
-                    alt={item.primaryImg.alt || item.title}
-                    width={item.primaryImg.width || 768}
-                    height={item.primaryImg.height || 768}
-                    loading="eager"
-                    className={styles.primaryImg}
-                  />
-                  <Image
-                    src={item.hoverImg.shopSrc || item.hoverImg.src}
-                    alt={item.hoverImg.alt || `${item.title} back view`}
-                    width={item.hoverImg.width || 768}
-                    height={item.hoverImg.height || 768}
-                    className={styles.hoverImg}
-                  />
-                </div>
-
-                <ItemRing
-                  pathId={`ring-path-${item.id}`}
-                  ringText={item.ringText}
-                />
-              </div>
+              <ShopCardMedia
+                item={item}
+                holdAscii={holdAscii}
+                isHighlighted={isHovered}
+                pathId={`ring-path-${item.id}`}
+                dataMediaBox
+                eagerPrimary
+              />
             </Link>
           );
         })}
@@ -366,39 +388,14 @@ export default function ShopGrid({ catalogItems = [] }) {
                     }
                   }}
                 >
-                  <div className={styles.mediaBox}>
-                    <pre
-                      className={styles.itemHold}
-                      style={isFocused ? { color: item.blobColor } : undefined}
-                      aria-hidden="true"
-                    >
-                      {holdAscii}
-                    </pre>
-
-                    <div className={styles.imageFrame}>
-                      <Image
-                        src={item.primaryImg.shopSrc || item.primaryImg.src}
-                        alt={item.primaryImg.alt || item.title}
-                        width={item.primaryImg.width || 768}
-                        height={item.primaryImg.height || 768}
-                        loading={idx === 0 ? "eager" : undefined}
-                        className={styles.primaryImg}
-                      />
-                      <Image
-                        src={item.hoverImg.shopSrc || item.hoverImg.src}
-                        alt={item.hoverImg.alt || `${item.title} back view`}
-                        width={item.hoverImg.width || 768}
-                        height={item.hoverImg.height || 768}
-                        loading={idx === 0 ? "eager" : undefined}
-                        className={styles.hoverImg}
-                      />
-                    </div>
-
-                    <ItemRing
-                      pathId={`mobile-ring-path-${item.id}`}
-                      ringText={item.ringText}
-                    />
-                  </div>
+                  <ShopCardMedia
+                    item={item}
+                    holdAscii={holdAscii}
+                    isHighlighted={isFocused}
+                    pathId={`mobile-ring-path-${item.id}`}
+                    eagerPrimary={idx === 0}
+                    eagerHover={idx === 0}
+                  />
                 </Link>
               </div>
             );

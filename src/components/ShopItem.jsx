@@ -224,7 +224,6 @@ export default function ShopItem({
   const activePrintfulVariants = activeStyle
     ? activeStyle.printfulVariants || null
     : item.printfulVariants;
-  const activePriceMap = activeStyle ? activeStyle.priceMap || null : item.priceMap;
   const styleAvailable = activeStyle
     ? activeStyle.available !== false
     : item.available !== false;
@@ -295,8 +294,8 @@ export default function ShopItem({
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [justAdded, setJustAdded] = useState(false);
 
-  const currentCartKey = activeStyle?.id
-    ? `${item.slug}::${activeStyle.id}::${activeSize}`
+  const currentCartKey = activeStyleId
+    ? `${item.slug}::${activeStyleId}::${activeSize}`
     : `${item.slug}::${activeSize}`;
   const inCartQty =
     cartItems.find((entry) => entry.key === currentCartKey)?.quantity || 0;
@@ -566,7 +565,7 @@ export default function ShopItem({
   }, [activeImages.length, scrollToDesktopImage, syncActiveDesktopImage]);
 
   const handleSelectStyle = (nextStyleId) => {
-    if (nextStyleId === activeStyle?.id) return;
+    if (nextStyleId === activeStyleId) return;
     setSelectedStyleId(nextStyleId);
     activeIndexRef.current = 0;
     setActiveImageIndex(0);
@@ -794,14 +793,13 @@ export default function ShopItem({
       slug: item.slug,
       title: activeTitle,
       price: activePrice,
-      style: activeStyle?.id || null,
+      style: activeStyleId,
       styleLabel: activeStyle?.label || null,
       size: selectedOption.value,
       sizeLabel: selectedOption.label,
       image: activeImages[0]?.shopSrc || activeImages[0]?.src || "",
       quantity: 1,
       maxQuantity: selectedOption.maxStock,
-      priceId: activePriceMap?.[selectedOption.value] || null,
       printfulSyncVariantId: matchedPrintfulVariant?.syncVariantId || null,
     });
 
@@ -858,7 +856,7 @@ export default function ShopItem({
           >
             {activeImages.map((img, index) => (
               <div
-                key={`mobile-${activeStyle?.id || "base"}-${img.src}-${index}`}
+                key={`mobile-${activeStyleId || "base"}-${img.src}-${index}`}
                 className={styles.mobileSlide}
               >
                 <button
@@ -922,7 +920,7 @@ export default function ShopItem({
               <div className={styles.mobileDots} aria-label="Image views">
                 {activeImages.map((img, index) => (
                   <button
-                    key={`dot-${activeStyle?.id || "base"}-${img.src}-${index}`}
+                    key={`dot-${activeStyleId || "base"}-${img.src}-${index}`}
                     type="button"
                     className={`${styles.mobileDot} ${
                       activeImageIndex === index ? styles.mobileDotActive : ""
@@ -941,11 +939,10 @@ export default function ShopItem({
           <div ref={desktopTrackRef} className={styles.images}>
             {activeImages.map((img, index) => (
               <div
-                key={`desktop-${activeStyle?.id || "base"}-${img.src}-${index}`}
+                key={`desktop-${activeStyleId || "base"}-${img.src}-${index}`}
                 ref={(el) => {
                   imageRefs.current[index] = el;
                 }}
-                data-image-index={index}
                 className={styles.imageWrapper}
               >
                 <button
@@ -971,7 +968,7 @@ export default function ShopItem({
             <div className={styles.thumbnails} aria-label="Product thumbnails">
               {activeImages.map((img, index) => (
                 <button
-                  key={`thumb-${activeStyle?.id || "base"}-${img.src}-${index}`}
+                  key={`thumb-${activeStyleId || "base"}-${img.src}-${index}`}
                   type="button"
                   className={`${styles.thumbnailBtn} ${
                     activeImageIndex === index ? styles.thumbnailActive : ""
@@ -1154,7 +1151,7 @@ export default function ShopItem({
                   aria-label="Cut"
                 >
                   {styleOptions.map((styleOpt) => {
-                    const isSelected = styleOpt.id === activeStyle?.id;
+                    const isSelected = styleOpt.id === activeStyleId;
                     return (
                       <button
                         key={styleOpt.id}

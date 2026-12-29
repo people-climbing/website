@@ -65,7 +65,6 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
     syncVariantId: variant.id,
     name: product?.name || variant.name || "ppl item",
     size: variant.size || "",
-    color: variant.color || "",
     unitAmountCents: Math.round(priceNum * 100),
     currency: String(variant.currency || "USD").toLowerCase(),
     image: previewFile?.preview_url || product?.thumbnail_url || null,

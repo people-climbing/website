@@ -1,6 +1,5 @@
-// these are the 3d models that represent the menu items
-// add new ones by including a gltf in ./public
-// and then adding an object to this array
+// 3D models representing the /videos menu items.
+// Each model loads `/models/<name>/scene.gltf` by default, or `path` for `.glb` assets.
 const models = [
   {
     name: "katamari",
@@ -8,8 +7,6 @@ const models = [
     relativeOffsetY: 100,
     text: "from the top",
     hash: "A9DAZ4NxY_k",
-    row: 1,
-    column: 0,
   },
   {
     name: "strongbad",
@@ -17,8 +14,6 @@ const models = [
     relativeOffsetY: 0,
     text: "quality over opinion",
     hash: "jEUZn7ehFkQ",
-    row: 1,
-    column: 1,
   },
   {
     name: "isaac",
@@ -26,8 +21,6 @@ const models = [
     relativeOffsetY: 0,
     text: "dance with me",
     hash: "-MwPIRp8tK0",
-    row: 1,
-    column: 2,
   },
   {
     name: "daxter",
@@ -35,8 +28,6 @@ const models = [
     relativeOffsetY: 25,
     text: "transparent girl",
     hash: "xbrkV1KaQwc",
-    row: 2,
-    column: 0,
   },
   {
     name: "rubikscube",
@@ -44,8 +35,6 @@ const models = [
     relativeOffsetY: 50,
     text: "birthday",
     hash: "1H5T4XF3Wis",
-    row: 2,
-    column: 1,
   },
   {
     name: "coke",
@@ -53,27 +42,22 @@ const models = [
     relativeOffsetY: 0,
     text: "cant kill a cowboy",
     hash: "TRdKqOKR3WE",
-    row: 1,
-    column: 1,
   },
   {
-    name: "fujifilm",
-    relativeScale: 200,
-    relativeOffsetY: 50,
-    relativeRotationY: Math.PI / 2,
+    name: "inmato",
+    path: "/models/inmato/inmato.glb",
+    relativeScale: 89,
+    relativeOffsetY: 0,
     text: "mic check",
     hash: "ozjNi3y2E8A",
-    row: 2,
-    column: 2,
   },
   // {
-  //   name: "walkman",
-  //   relativeScale: 500,
-  //   relativeOffsetY: 60,
+  //   name: "fujifilm",
+  //   relativeScale: 200,
+  //   relativeOffsetY: 50,
+  //   relativeRotationY: Math.PI / 2,
   //   text: "mic check",
   //   hash: "ozjNi3y2E8A",
-  //   row: 2,
-  //   column: 2,
   // },
   {
     name: "steamdeck",
@@ -81,33 +65,7 @@ const models = [
     relativeOffsetY: 50,
     text: "seven goblins",
     hash: "3soCEJipSlM",
-    row: 3,
-    column: 1,
   },
-  // {
-  //   name: "gshock",
-  //   relativeScale: 15,
-  //   relativeOffsetY: 0,
-  //   text: "gshock",
-  //   row: 2,
-  //   column: 1,
-  // },
-  // {
-  //   name: "gundam",
-  //   relativeScale: 25,
-  //   relativeOffsetY: 0,
-  //   text: "gundam",
-  //   row: 2,
-  //   column: 1,
-  // },
-  // {
-  //   name: "thinkpad",
-  //   relativeScale: 0.5,
-  //   relativeOffsetY: -100,
-  //   text: "thinkpad",
-  //   row: 2,
-  //   column: 3,
-  // },
 ];
 
 export default models;

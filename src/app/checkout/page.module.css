@@ -11,8 +11,6 @@
 }
 
 .page,
-.backgroundCanvas,
-.backgroundCanvas *,
 .main,
 .layout,
 .summaryPanel,
@@ -21,16 +19,6 @@
 .thumbBox {
   filter: none;
   text-shadow: none;
-}
-
-.backgroundCanvas {
-  position: fixed !important;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  opacity: 0.78;
-  pointer-events: none;
 }
 
 .main {

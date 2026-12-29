@@ -24,7 +24,13 @@ export const metadata = {
 };
 
 export default async function ShopPage() {
-  const items = await getAllShopItems();
+  const items = (await getAllShopItems()).map((item) => ({
+    slug: item.slug,
+    title: item.title,
+    price: item.price,
+    images: (item.images || []).slice(0, 2),
+    palette: item.palette,
+  }));
   return (
     <>
       <h1

@@ -551,8 +551,7 @@ async function generateAndCacheTemplateMockupsBatch({
   jobs,
   cacheMeta,
 }) {
-  const savedByKey = new Map();
-  if (!jobs.length) return savedByKey;
+  if (!jobs.length) return;
 
   const prepared = [];
   for (const job of jobs) {
@@ -571,7 +570,7 @@ async function generateAndCacheTemplateMockupsBatch({
     prepared.push({ job, styleMap, styleIds });
   }
 
-  if (prepared.length === 0) return savedByKey;
+  if (prepared.length === 0) return;
 
   const batchLabel =
     prepared.length === 1
@@ -598,7 +597,7 @@ async function generateAndCacheTemplateMockupsBatch({
     { bucket: "mockup", label: batchLabel }
   );
 
-  if (!createRes?.ok) return savedByKey;
+  if (!createRes?.ok) return;
   const created = await createRes.json();
   const createdTasks = Array.isArray(created?.data) ? created.data : [];
 
@@ -610,7 +609,7 @@ async function generateAndCacheTemplateMockupsBatch({
     }
   }
 
-  if (pendingById.size === 0) return savedByKey;
+  if (pendingById.size === 0) return;
 
   const pollTasks = async (taskIds) => {
     const batchRes = await printfulFetch(
@@ -679,7 +678,6 @@ async function generateAndCacheTemplateMockupsBatch({
         }
 
         if (saved.size > 0) {
-          savedByKey.set(job.cacheKey, saved);
           cacheMeta[job.cacheKey] = {
             source: "v2-template",
             templateId: job.templateId,
@@ -697,8 +695,6 @@ async function generateAndCacheTemplateMockupsBatch({
       }
     }
   }
-
-  return savedByKey;
 }
 
 /**
@@ -1113,7 +1109,6 @@ function parseProductName(rawName, fallbackId) {
     return {
       baseTitle,
       fullTitle,
-      delimiter,
       baseSlug,
       styleLabel,
       styleId,
@@ -1126,7 +1121,6 @@ function parseProductName(rawName, fallbackId) {
   return {
     baseTitle,
     fullTitle: baseTitle,
-    delimiter: null,
     baseSlug,
     styleLabel: null,
     styleId: null,
@@ -1259,10 +1253,9 @@ async function fetchPrintfulShopItems(token) {
     }
 
     // Phase 2: generate ALL missing/stale template mockups in ONE batched v2 call
-    let v2SavedByKey = new Map();
     if (pendingV2Jobs.length > 0) {
       try {
-        v2SavedByKey = await generateAndCacheTemplateMockupsBatch({
+        await generateAndCacheTemplateMockupsBatch({
           headers,
           jobs: pendingV2Jobs,
           cacheMeta,
@@ -1289,14 +1282,12 @@ async function fetchPrintfulShopItems(token) {
         imagePlan,
       } = record;
 
-      const v2Saved = v2SavedByKey.get(imagePlan.cacheKey) || new Set();
       if (!template && imagePlan.missingPlacements.length > 0) {
         const fileByPlacement = {
           front: imagePlan.frontFile,
           back: imagePlan.backFile,
         };
         for (const placement of imagePlan.missingPlacements) {
-          if (v2Saved.has(placement)) continue;
           if (getCooldownRemainingMs("mockup") > 0) break;
           const localPath = path.join(
             MOCKUP_PUBLIC_DIR,
@@ -1339,6 +1330,7 @@ async function fetchPrintfulShopItems(token) {
       rawEntries.push({
         parsed,
         override,
+        printfulProductId: syncProduct.id,
         style: {
           id: parsed.styleId || "default",
           label: parsed.styleLabel || "default",
@@ -1354,18 +1346,11 @@ async function fetchPrintfulShopItems(token) {
             override.sizingInfo || formatBlankInfo(firstVariant, template, override),
           images,
           sizes,
-          printfulProductId: syncProduct.id,
-          printfulTemplateId: template?.id ?? null,
           printfulVariants: activeVariants.map((v) => ({
             syncVariantId: v.id,
-            catalogVariantId: v.variant_id,
             size: v.size,
-            color: v.color,
-            retailPrice: v.retail_price,
-            sku: v.sku,
             availabilityStatus: v.availability_status,
           })),
-          priceMap: override.priceMap,
         },
         fallbackDescription: firstVariant?.color
           ? `${firstVariant.color.toLowerCase()} — synced from printful`
@@ -1382,7 +1367,7 @@ async function fetchPrintfulShopItems(token) {
     for (const entry of rawEntries) {
       const groupKey = entry.parsed.styleLabel
         ? `group:${entry.parsed.baseSlug}`
-        : `single:${entry.parsed.assetSlug}:${entry.style.printfulProductId}`;
+        : `single:${entry.parsed.assetSlug}:${entry.printfulProductId}`;
 
       if (!groupedMap.has(groupKey)) {
         groupedMap.set(groupKey, {
@@ -1421,9 +1406,6 @@ async function fetchPrintfulShopItems(token) {
         detailTitle: primary.style.title,
         price: primary.style.price,
         available: allStyles.some((s) => s.available !== false),
-        source: "printful",
-        printfulProductId: primary.style.printfulProductId,
-        printfulTemplateId: primary.style.printfulTemplateId,
         description: primary.fallbackDescription,
         sizingInfo: primary.style.sizingInfo,
         images: primary.style.images,

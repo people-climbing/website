@@ -10,20 +10,22 @@ import {
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
-import { loadStripe } from "@stripe/stripe-js";
 import CartDrawer from "@/components/CartDrawer";
 import { usePageTransition } from "@/components/PageTransition";
 import StarryBackground from "@/components/StarryBackground";
 
 const STORAGE_KEY = "ppl-cart-v1";
 const SIZE_STORAGE_KEY = "ppl-selected-size-v1";
-const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
-const stripePromise = stripeKey ? loadStripe(stripeKey) : null;
+const hasStripeKey = Boolean(process.env.NEXT_PUBLIC_STRIPE_KEY);
 const checkoutApiUrl = process.env.NEXT_PUBLIC_CHECKOUT_API_URL
   ?.trim()
   .replace(/\/+$/, "");
 
 const CartContext = createContext(null);
+
+export function formatMoney(amount) {
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+}
 
 function parseUnitPrice(priceStr) {
   const numeric = Number.parseFloat(String(priceStr || "").replace(/[^0-9.]/g, ""));
@@ -121,11 +123,6 @@ export function CartProvider({ children }) {
     return () => cancelAnimationFrame(rafId);
   }, [pathname]);
 
-  const openCart = useCallback(() => {
-    setCheckoutError(null);
-    setIsOpen(true);
-  }, []);
-
   const closeCart = useCallback(() => {
     setIsOpen(false);
     setCheckoutError(null);
@@ -164,7 +161,6 @@ export function CartProvider({ children }) {
             ...item,
             maxQuantity: cap,
             quantity: Math.min(cap, item.quantity + qty),
-            priceId: entry.priceId || item.priceId,
             printfulSyncVariantId:
               entry.printfulSyncVariantId || item.printfulSyncVariantId,
           };
@@ -188,7 +184,6 @@ export function CartProvider({ children }) {
             typeof entry.maxQuantity === "number" && entry.maxQuantity > 0
               ? entry.maxQuantity
               : 10,
-          priceId: entry.priceId || null,
           printfulSyncVariantId: entry.printfulSyncVariantId || null,
         },
       ];
@@ -285,7 +280,7 @@ export function CartProvider({ children }) {
     setCheckoutError(null);
 
     // Preferred path: dark embedded checkout page inside pplclimb.ing
-    if (checkoutApiUrl && stripePromise) {
+    if (checkoutApiUrl && hasStripeKey) {
       setIsOpen(false);
       navigate("/checkout");
       return;
@@ -309,57 +304,7 @@ export function CartProvider({ children }) {
       return;
     }
 
-    // Fallback: legacy client-only Stripe Checkout when Worker URL isn't configured yet
-    if (!stripePromise) {
-      setCheckoutError("Stripe checkout is not configured in this environment.");
-      return;
-    }
-
-    const missingPriceItem = items.find((item) => !item.priceId);
-    if (missingPriceItem) {
-      setCheckoutError(
-        `Set NEXT_PUBLIC_CHECKOUT_API_URL to check out "${missingPriceItem.title}".`
-      );
-      return;
-    }
-
-    // Aggregate quantities by Stripe Price ID in case two entries share one price
-    const priceQuantities = new Map();
-    for (const item of items) {
-      priceQuantities.set(
-        item.priceId,
-        (priceQuantities.get(item.priceId) || 0) + item.quantity
-      );
-    }
-
-    const lineItems = Array.from(priceQuantities.entries()).map(
-      ([price, quantity]) => ({ price, quantity })
-    );
-
-    setIsCheckingOut(true);
-    try {
-      const stripe = await stripePromise;
-      if (!stripe) {
-        setCheckoutError("Unable to initialize Stripe.");
-        return;
-      }
-
-      const { error } = await stripe.redirectToCheckout({
-        lineItems,
-        mode: "payment",
-        shippingAddressCollection: { allowedCountries: ["US"] },
-        successUrl: `${window.location.origin}/thanks`,
-        cancelUrl: window.location.href,
-      });
-
-      if (error) {
-        setCheckoutError(error.message || "Checkout failed.");
-      }
-    } catch (err) {
-      setCheckoutError(err?.message || "Checkout failed.");
-    } finally {
-      setIsCheckingOut(false);
-    }
+    setCheckoutError("Checkout backend URL is not configured.");
   }, [items, isCheckingOut, navigate, requestCheckoutSession]);
 
   const value = useMemo(
@@ -374,7 +319,6 @@ export function CartProvider({ children }) {
       liveStock,
       preferredSize,
       setPreferredSize: updatePreferredSize,
-      openCart,
       closeCart,
       toggleCart,
       addItem,
@@ -395,7 +339,6 @@ export function CartProvider({ children }) {
       liveStock,
       preferredSize,
       updatePreferredSize,
-      openCart,
       closeCart,
       toggleCart,
       addItem,
@@ -429,12 +372,8 @@ export function CartProvider({ children }) {
             filter: "none",
             textShadow: "none",
           }}
-          ascii
           starCount={1875}
           starFactor={6.5}
-          starRadius={80}
-          starDepth={50}
-          starFade={false}
           resolution={0.22}
         />
       </div>

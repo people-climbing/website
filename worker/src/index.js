@@ -14,6 +14,7 @@ import {
 import {
   createStripeCheckoutSession,
   decodeCartMetadata,
+  hmacSha256Hex,
   timingSafeEqual,
   verifyStripeWebhookSignature,
 } from "./stripe.js";
@@ -546,22 +547,7 @@ async function handleStripeWebhook(request, env) {
 async function verifyPrintfulWebhookAuth(request, rawBody, secret) {
   const hmacHeader = request.headers.get("x-pf-signature");
   if (hmacHeader) {
-    const encoder = new TextEncoder();
-    const cryptoKey = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
-    const sigBuffer = await crypto.subtle.sign(
-      "HMAC",
-      cryptoKey,
-      encoder.encode(rawBody)
-    );
-    const expectedHex = Array.from(new Uint8Array(sigBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
+    const expectedHex = await hmacSha256Hex(secret, rawBody);
     if (timingSafeEqual(hmacHeader.trim().toLowerCase(), expectedHex)) {
       return true;
     }

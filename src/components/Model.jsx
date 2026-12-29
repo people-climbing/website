@@ -8,6 +8,20 @@ const DANCE_BPM = 124;
 const BEATS_PER_SECOND = DANCE_BPM / 60;
 const BEATS_PER_MOVE = 8;
 const FALL_GRAVITY = 18;
+const FLOOR_Y = -1;
+
+function dampSnap(current, target, alpha) {
+  const next = THREE.MathUtils.lerp(current, target, alpha);
+  return Math.abs(next - target) < 0.0005 ? target : next;
+}
+
+function resetClimbState(climb) {
+  climb.mixer = null;
+  climb.climbAction = null;
+  climb.idleAction = null;
+  climb.blend = 0;
+  climb.elapsed = 0;
+}
 
 function wrapAngle(angle) {
   const twoPi = Math.PI * 2;
@@ -90,8 +104,7 @@ export default function Model({
   spacingX = 3.6,
   spacingZ = 5.4,
   select,
-  setHash,
-  toggleOverlay,
+  onOpen,
   overlayOpen,
   isSelected,
   isMobile = false,
@@ -116,7 +129,8 @@ export default function Model({
     blend: 0,
     elapsed: 0,
   });
-  const { scene, animations } = useGLTF(`/models/${model.name}/scene.gltf`);
+  const modelPath = model.path ?? `/models/${model.name}/scene.gltf`;
+  const { scene, animations } = useGLTF(modelPath);
 
   const climbClip = useMemo(
     () => animations?.find((clip) => /^climb$/i.test(clip.name)) ?? null,
@@ -146,11 +160,7 @@ export default function Model({
   useEffect(() => {
     const climb = climbRef.current;
     if (!climbClip) {
-      climb.mixer = null;
-      climb.climbAction = null;
-      climb.idleAction = null;
-      climb.blend = 0;
-      climb.elapsed = 0;
+      resetClimbState(climb);
       return;
     }
 
@@ -189,11 +199,7 @@ export default function Model({
     return () => {
       mixer.stopAllAction();
       mixer.uncacheRoot(scene);
-      climb.mixer = null;
-      climb.climbAction = null;
-      climb.idleAction = null;
-      climb.blend = 0;
-      climb.elapsed = 0;
+      resetClimbState(climb);
     };
   }, [scene, climbClip, climbIdleClip]);
 
@@ -229,8 +235,6 @@ export default function Model({
   const x = (col - (gridCols - 1) / 2) * spacingX;
   const z = (row - (gridRows - 1) / 2) * spacingZ;
 
-  // Base floor height is -1
-  const floorY = -1;
   // Lift the model itself based on its origin (feet vs center)
   const modelOffsetY = model.relativeOffsetY / 100;
   const baseScale = model.relativeScale / 100;
@@ -240,7 +244,7 @@ export default function Model({
   // never floats above shorter models or blocks the row behind them.
   const [hitbox, setHitbox] = useState(() => ({
     size: [1.45, 1.45, 1.45],
-    center: [0, floorY + 0.72, 0],
+    center: [0, FLOOR_Y + 0.72, 0],
   }));
 
   // Measure after ClimbIdle mixer evaluates so skinned models are measured in standing pose
@@ -279,8 +283,8 @@ export default function Model({
     const nextD = THREE.MathUtils.clamp(size.z + padXZ, 0.9, 1.95);
     const clampedCenterY = THREE.MathUtils.clamp(
       center.y,
-      floorY + nextH * 0.45,
-      floorY + 1.1
+      FLOOR_Y + nextH * 0.45,
+      FLOOR_Y + 1.1
     );
 
     const rafId = requestAnimationFrame(() => {
@@ -295,7 +299,7 @@ export default function Model({
     });
 
     return () => cancelAnimationFrame(rafId);
-  }, [scene, climbClip, climbIdleClip, baseScale, modelOffsetY, baseRotationY, floorY]);
+  }, [scene, climbClip, climbIdleClip, baseScale, modelOffsetY, baseRotationY]);
 
   const handlePointerOver = (e) => {
     if (isMobile || e.pointerType === "touch") return;
@@ -342,8 +346,7 @@ export default function Model({
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14) {
       clickedRef.current = true;
       select(idx);
-      setHash(model.hash);
-      toggleOverlay(true);
+      onOpen(model.hash);
     }
   };
 
@@ -369,12 +372,11 @@ export default function Model({
         if (climb.idleAction) {
           climb.climbAction.setEffectiveWeight(climb.blend);
           climb.idleAction.setEffectiveWeight(1 - climb.blend);
-          climb.mixer.update(dt);
         } else {
           climb.climbAction.setEffectiveWeight(1);
           climb.climbAction.setEffectiveTimeScale(climb.blend);
-          climb.mixer.update(dt);
         }
+        climb.mixer.update(dt);
         if (isClimbing) {
           climb.elapsed += dt;
         }
@@ -417,7 +419,7 @@ export default function Model({
       const pose = getDancePose(moveIndex, beat, danceDir);
 
       const targetX = pose.x;
-      const targetY = floorY + pose.y;
+      const targetY = FLOOR_Y + pose.y;
       const targetZ = pose.z;
       const targetScaleY = THREE.MathUtils.clamp(pose.scaleY, 0.72, 1.32);
       const targetScaleXZ = 1 / Math.sqrt(targetScaleY);
@@ -451,12 +453,12 @@ export default function Model({
       }
     } else {
       // Fall back to the floor under gravity
-      if (danceGroup.position.y > floorY || velYRef.current > 0) {
+      if (danceGroup.position.y > FLOOR_Y || velYRef.current > 0) {
         velYRef.current -= FALL_GRAVITY * dt;
         danceGroup.position.y += velYRef.current * dt;
 
-        if (danceGroup.position.y <= floorY) {
-          danceGroup.position.y = floorY;
+        if (danceGroup.position.y <= FLOOR_Y) {
+          danceGroup.position.y = FLOOR_Y;
           const impactSpeed = Math.abs(velYRef.current);
           if (impactSpeed > 0.4) {
             const landingSquash = Math.min(0.16, impactSpeed * 0.025);
@@ -468,37 +470,21 @@ export default function Model({
           velYRef.current = 0;
         }
       } else {
-        danceGroup.position.y = floorY;
+        danceGroup.position.y = FLOOR_Y;
         velYRef.current = 0;
       }
 
       // Smoothly return horizontal offset, tilt, twist, and scale to resting pose
       const returnDamp = 1 - Math.exp(-10 * dt);
-      danceGroup.position.x = THREE.MathUtils.lerp(danceGroup.position.x, 0, returnDamp);
-      danceGroup.position.z = THREE.MathUtils.lerp(danceGroup.position.z, 0, returnDamp);
-      danceGroup.rotation.x = THREE.MathUtils.lerp(danceGroup.rotation.x, 0, returnDamp);
-      danceGroup.rotation.z = THREE.MathUtils.lerp(danceGroup.rotation.z, 0, returnDamp);
-      danceGroup.scale.x = THREE.MathUtils.lerp(danceGroup.scale.x, 1, returnDamp);
-      danceGroup.scale.y = THREE.MathUtils.lerp(danceGroup.scale.y, 1, returnDamp);
-      danceGroup.scale.z = THREE.MathUtils.lerp(danceGroup.scale.z, 1, returnDamp);
-      twistRef.current = THREE.MathUtils.lerp(twistRef.current, 0, returnDamp);
-
-      if (Math.abs(danceGroup.position.x) < 0.0005) danceGroup.position.x = 0;
-      if (Math.abs(danceGroup.position.z) < 0.0005) danceGroup.position.z = 0;
-      if (Math.abs(danceGroup.rotation.x) < 0.0005) danceGroup.rotation.x = 0;
-      if (Math.abs(danceGroup.rotation.z) < 0.0005) danceGroup.rotation.z = 0;
-      if (Math.abs(danceGroup.scale.x - 1) < 0.0005) danceGroup.scale.x = 1;
-      if (Math.abs(danceGroup.scale.y - 1) < 0.0005) danceGroup.scale.y = 1;
-      if (Math.abs(danceGroup.scale.z - 1) < 0.0005) danceGroup.scale.z = 1;
-      if (Math.abs(twistRef.current) < 0.0005) twistRef.current = 0;
-
-      // Smoothly turn back to face forward (rotation.y = 0) along shortest path
-      spinAngleRef.current = THREE.MathUtils.lerp(
-        spinAngleRef.current,
-        0,
-        returnDamp
-      );
-      if (Math.abs(spinAngleRef.current) < 0.0005) spinAngleRef.current = 0;
+      danceGroup.position.x = dampSnap(danceGroup.position.x, 0, returnDamp);
+      danceGroup.position.z = dampSnap(danceGroup.position.z, 0, returnDamp);
+      danceGroup.rotation.x = dampSnap(danceGroup.rotation.x, 0, returnDamp);
+      danceGroup.rotation.z = dampSnap(danceGroup.rotation.z, 0, returnDamp);
+      danceGroup.scale.x = dampSnap(danceGroup.scale.x, 1, returnDamp);
+      danceGroup.scale.y = dampSnap(danceGroup.scale.y, 1, returnDamp);
+      danceGroup.scale.z = dampSnap(danceGroup.scale.z, 1, returnDamp);
+      twistRef.current = dampSnap(twistRef.current, 0, returnDamp);
+      spinAngleRef.current = dampSnap(spinAngleRef.current, 0, returnDamp);
 
       if (ringRef.current) {
         const s = THREE.MathUtils.lerp(ringRef.current.scale.x, 1, returnDamp);
@@ -515,7 +501,7 @@ export default function Model({
       {isSelected && (
         <mesh
           ref={ringRef}
-          position={[0, floorY + 0.01, 0]}
+          position={[0, FLOOR_Y + 0.01, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           receiveShadow
         >
@@ -542,7 +528,6 @@ export default function Model({
         <mesh position={hitbox.center}>
           <boxGeometry args={hitbox.size} />
           <meshBasicMaterial
-            color="#000000"
             colorWrite={false}
             transparent
             opacity={0}
@@ -552,7 +537,7 @@ export default function Model({
         </mesh>
 
         {/* Dance pivot anchored on the floor so squash-and-stretch and leans pivot from the feet */}
-        <group ref={danceRef} position={[0, floorY, 0]} rotation-order="ZXY">
+        <group ref={danceRef} position={[0, FLOOR_Y, 0]} rotation-order="ZXY">
           {/* Model - positioned with its specific lift */}
           <group position={[0, modelOffsetY, 0]}>
             <group
