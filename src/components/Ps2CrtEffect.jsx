@@ -70,7 +70,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float dither = bayer4x4(uv * virtualRes) - 0.5;
   float levels = 38.0;
   vec3 dithered = floor(max(col, 0.0) * levels + dither * 0.75 + 0.5) / levels;
-  col = mix(col, dithered, 0.3 * litMask);
+  col = mix(col, dithered, 0.24 * litMask);
 
   // Scanlines, RGB aperture grille, RF grain & tube vignette are rendered once
   // across the entire viewport by GlobalCrtOverlay so there is zero moire doubling.

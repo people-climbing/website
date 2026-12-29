@@ -11,18 +11,27 @@
   text-shadow: none !important;
 }
 
-/* Phosphor luminance & vibrancy boost to offset scanlines and keep colors bright & punchy */
+/* Phosphor luminance & vibrancy boost so colors stay bright & punchy */
 .vibrance {
   z-index: 9998;
-  backdrop-filter: brightness(1.09) contrast(1.04) saturate(1.18);
-  -webkit-backdrop-filter: brightness(1.09) contrast(1.04) saturate(1.18);
+  backdrop-filter: brightness(1.06) contrast(1.04) saturate(1.18);
+  -webkit-backdrop-filter: brightness(1.06) contrast(1.04) saturate(1.18);
+}
+
+/* Soft CRT phosphor halation bloom (screen blend keeps deep blacks clean while brights glow) */
+.halation {
+  z-index: 9998;
+  backdrop-filter: blur(6px) brightness(1.08) saturate(1.2);
+  -webkit-backdrop-filter: blur(6px) brightness(1.08) saturate(1.2);
+  mix-blend-mode: screen;
+  opacity: 0.5;
 }
 
 /* Very light analog phosphor warmth (blended cleanly into lit areas without greying blacks) */
 .noiseCanvas {
   z-index: 9999;
   image-rendering: pixelated;
-  opacity: 0.028;
+  opacity: 0.022;
   mix-blend-mode: soft-light;
 }
 
@@ -42,9 +51,10 @@
   mix-blend-mode: soft-light;
 }
 
-/* Soft, easy-on-the-eyes 240p CRT scanlines (no harsh stepped flicker) */
+/* Whisper-light 5% CRT scanlines */
 .scanlines {
   z-index: 9999;
+  opacity: 0.05;
   background-image: repeating-linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0.04) 0px,
@@ -66,17 +76,17 @@
     ),
     radial-gradient(
       ellipse at 26% 12%,
-      rgba(230, 246, 255, 0.045) 0%,
+      rgba(230, 246, 255, 0.05) 0%,
       rgba(230, 246, 255, 0) 44%
     );
   box-shadow:
     inset 0 0 44px rgba(0, 0, 0, 0.22),
     inset 0 0 10px rgba(0, 0, 0, 0.15),
-    inset 0 0 2px rgba(220, 242, 255, 0.2);
+    inset 0 0 2px rgba(220, 242, 255, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .noiseCanvas {
-    opacity: 0.014;
+    opacity: 0.011;
   }
 }

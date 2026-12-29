@@ -10,12 +10,13 @@ const NOISE_FPS = 20;
 /**
  * Full-viewport Sony Trinitron / PVM CRT screen overlay rendered across every route:
  * - Subtle phosphor brightness & saturation boost so colors stay bright and vibrant
- * - Soft, easy-on-the-eyes 240p horizontal scanlines + soft-light RGB aperture grille
+ * - Soft screen-wide phosphor halation bloom blended over lit areas
+ * - Whisper-light 5% horizontal scanlines + subtle RGB aperture grille
  * - Lightweight 20fps animated phosphor warmth canvas (paused when hidden / reduced motion)
  * - Gentle curved CRT tube corner vignette & subtle glass sheen
  *
  * Strictly pointer-events: none so all 3D stages, forms, Stripe checkout, and links stay interactive.
- * Rendered as top-level fixed layers (no isolated stacking wrapper) so soft-light layers blend cleanly with the page.
+ * Rendered as top-level fixed layers (no isolated stacking wrapper) so blend layers composite cleanly with the page.
  */
 export default function GlobalCrtOverlay() {
   const canvasRef = useRef(null);
@@ -92,6 +93,7 @@ export default function GlobalCrtOverlay() {
   return (
     <>
       <div className={`${styles.layer} ${styles.vibrance}`} aria-hidden="true" />
+      <div className={`${styles.layer} ${styles.halation}`} aria-hidden="true" />
       <canvas
         ref={canvasRef}
         className={`${styles.layer} ${styles.noiseCanvas}`}

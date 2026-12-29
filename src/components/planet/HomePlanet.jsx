@@ -531,12 +531,12 @@ function SpotLandmark({ spot, isActive, onSpotClick }) {
             {/* Retro pedestal */}
             <mesh position={[0, 0.12, 0]} castShadow>
               <cylinderGeometry args={[0.16, 0.22, 0.24, 12]} />
-              <meshStandardMaterial color="#2c2e38" roughness={0.6} />
+              <meshStandardMaterial color="#7f8794" roughness={0.6} />
             </mesh>
             {/* Chunky CRT body */}
             <mesh position={[0, 0.44, 0]} castShadow>
               <boxGeometry args={[0.52, 0.42, 0.42]} />
-              <meshStandardMaterial color="#353844" roughness={0.55} />
+              <meshStandardMaterial color="#a8b0bd" roughness={0.52} />
             </mesh>
             {/* Glowing screen */}
             <mesh position={[-0.04, 0.45, 0.215]}>
@@ -555,7 +555,7 @@ function SpotLandmark({ spot, isActive, onSpotClick }) {
             </mesh>
             <mesh position={[0.19, 0.39, 0.22]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.032, 0.032, 0.03, 10]} />
-              <meshStandardMaterial color="#e6e6e6" roughness={0.4} />
+              <meshStandardMaterial color="#3c414d" roughness={0.4} />
             </mesh>
             {/* Rabbit ear antennas */}
             <mesh position={[-0.09, 0.78, -0.02]} rotation={[0, 0, 0.42]} castShadow>
