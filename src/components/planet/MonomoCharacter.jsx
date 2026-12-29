@@ -351,13 +351,14 @@ export default function MonomoCharacter({
         onClick(e);
       }}
     >
-      {/* Grounding contact shadow disc */}
+      {/* Grounding contact shadow disc (excluded from Monomo's ASCII mask so it darkens the ASCII grass) */}
       {shadowTex && (
         <mesh
           ref={shadowRef}
           position={[0, 0.015, 0.02]}
           rotation={[-Math.PI / 2, 0, 0]}
           renderOrder={1}
+          userData={{ isMonomoShadow: true }}
         >
           <planeGeometry args={[1.08, 1.08]} />
           <meshBasicMaterial

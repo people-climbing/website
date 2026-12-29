@@ -2,11 +2,8 @@
 
 import { useState } from "react";
 import { Effect, BlendFunction } from "postprocessing";
-import * as THREE from "three";
 
 const PS2_CRT_FRAGMENT_SHADER = /* glsl */ `
-uniform float uTime;
-
 // Classic PS2 Graphics Synthesizer 4x4 ordered Bayer dither matrix
 float bayer4x4(vec2 p) {
   vec2 c = mod(floor(p), 4.0);
@@ -30,13 +27,6 @@ float bayer4x4(vec2 p) {
   if (idx == 13) return 7.0 / 16.0;
   if (idx == 14) return 13.0 / 16.0;
   return 5.0 / 16.0;
-}
-
-// Fast animated RF / phosphor snow hash
-float crtNoise(vec2 p, float t) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031 + vec3(t * 0.17, t * 0.23, t * 0.31));
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
 }
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
@@ -76,28 +66,14 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   float litMask = smoothstep(0.015, 0.12, lum);
 
-  // 3. PS2 Graphics Synthesizer 4x4 Bayer ordered dithering + color step quantization
+  // 3. Subtle retro console 4x4 Bayer dithering (clean SNES/CRT feel without heavy stipple grain)
   float dither = bayer4x4(uv * virtualRes) - 0.5;
-  float levels = 26.0;
-  vec3 dithered = floor(max(col, 0.0) * levels + dither * 0.95 + 0.5) / levels;
-  col = mix(col, dithered, 0.62 * litMask);
+  float levels = 38.0;
+  vec3 dithered = floor(max(col, 0.0) * levels + dither * 0.75 + 0.5) / levels;
+  col = mix(col, dithered, 0.3 * litMask);
 
-  // 4. Lively animated CRT analog grain over the models
-  float grainTick = floor(uTime * 24.0);
-  float n = crtNoise(floor(uv * virtualRes * 1.15), grainTick) - 0.5;
-  col += n * 0.075 * alpha;
-
-  // 5. Horizontal CRT 480i scanlines + subtle vertical RGB aperture grille
-  float scanPhase = uv.y * virtualY * 3.14159265;
-  float scanline = 1.0 - 0.16 * (0.5 + 0.5 * sin(scanPhase));
-  float grille = 1.0 - 0.045 * (0.5 + 0.5 * sin(uv.x * resolution.x * 1.5));
-  col *= scanline * grille;
-
-  // 6. Gentle CRT tube corner falloff on the models
-  vec2 centered = uv * 2.0 - 1.0;
-  float vig = 1.0 - dot(centered * vec2(0.35, 0.42), centered * vec2(0.35, 0.42));
-  col *= clamp(vig, 0.72, 1.0);
-
+  // Scanlines, RGB aperture grille, RF grain & tube vignette are rendered once
+  // across the entire viewport by GlobalCrtOverlay so there is zero moire doubling.
   outputColor = vec4(max(col, 0.0), alpha);
 }
 `;
@@ -106,21 +82,14 @@ class Ps2CrtEffectImpl extends Effect {
   constructor() {
     super("Ps2CrtEffect", PS2_CRT_FRAGMENT_SHADER, {
       blendFunction: BlendFunction.SET,
-      uniforms: new Map([["uTime", new THREE.Uniform(0)]]),
     });
-  }
-
-  update(_renderer, _inputBuffer, deltaTime) {
-    const timeUniform = this.uniforms.get("uTime");
-    if (timeUniform) {
-      timeUniform.value += deltaTime;
-    }
   }
 }
 
 /**
- * Vintage PS2-on-a-CRT postprocessing filter: 480i quantization, composite
- * RGB bleed, 4x4 Bayer dithering, animated RF grain, scanlines, and tube vignette.
+ * Vintage PS2 Graphics Synthesizer 3D postprocessing pass: 480i quantization,
+ * NTSC composite RGB bleed, horizontal smear, and 4x4 Bayer ordered dithering.
+ * Pairs with GlobalCrtOverlay (full-screen scanlines, aperture grille, RF grain & vignette).
  */
 export default function Ps2CrtEffect() {
   const [effect] = useState(() => new Ps2CrtEffectImpl());

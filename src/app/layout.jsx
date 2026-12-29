@@ -1,6 +1,7 @@
 import { Michroma } from "next/font/google";
 import localFont from "next/font/local";
 import { CartProvider } from "@/components/CartProvider";
+import GlobalCrtOverlay from "@/components/GlobalCrtOverlay";
 import { PageTransitionProvider } from "@/components/PageTransition";
 import "./globals.css";
 
@@ -84,6 +85,7 @@ export default function RootLayout({ children }) {
         <PageTransitionProvider>
           <CartProvider>{children}</CartProvider>
         </PageTransitionProvider>
+        <GlobalCrtOverlay />
       </body>
     </html>
   );

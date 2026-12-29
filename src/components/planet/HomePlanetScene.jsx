@@ -8,6 +8,7 @@ import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 
 import {
+  PLANET_COLLIDERS,
   PLANET_RADIUS,
   PLANET_SPOTS,
   SPOT_ENTER_ANGLE,
@@ -16,6 +17,7 @@ import {
 import Ps2CrtEffect from "@/components/Ps2CrtEffect";
 import MonomoCharacter from "./MonomoCharacter";
 import HomePlanet from "./HomePlanet";
+import SelectiveAsciiEffect from "./SelectiveAsciiEffect";
 
 const MAX_GROUND_SPEED = 2.65; // world units / sec across planet surface
 // Mild forward tilt + low 3/4 camera angle keeps Monomo dead-center on screen
@@ -95,6 +97,9 @@ export default function HomePlanetScene({
 }) {
   const cameraRef = useRef(null);
   const globeRef = useRef(null);
+  const cosmosGroupRef = useRef(null);
+  const planetGroupRef = useRef(null);
+  const monomoGroupRef = useRef(null);
   const motionRef = useRef({ vx: 0, vz: 0, speed: 0 });
   const activeSpotIdRef = useRef(activeSpotId);
   const lastDirKeyRef = useRef("stopped");
@@ -132,6 +137,13 @@ export default function HomePlanetScene({
       monomoWorld: new THREE.Vector3(),
       axis: new THREE.Vector3(),
       deltaQ: new THREE.Quaternion(),
+      prevQ: new THREE.Quaternion(),
+      pushAxis: new THREE.Vector3(),
+      pushQ: new THREE.Quaternion(),
+      colliderLocal: PLANET_COLLIDERS.map((c) =>
+        new THREE.Vector3(...c.direction).normalize()
+      ),
+      colliderWorld: new THREE.Vector3(),
       spotLocal: PLANET_SPOTS.map((s) =>
         new THREE.Vector3(...s.direction).normalize()
       ),
@@ -220,13 +232,78 @@ export default function HomePlanetScene({
       motion.speed = 0;
     }
 
-    // 3. Rotate the globe underneath Monomo's feet using world-space quaternions
+    // 3. Rotate the globe underneath Monomo's feet and resolve spherical collisions
+    //    against landmarks & scenery props so Monomo slides cleanly around them.
     if (motion.speed > 0.005) {
+      scratch.prevQ.copy(globe.quaternion);
+      const requestedAngle =
+        (motion.speed * MAX_GROUND_SPEED * dt) / PLANET_RADIUS;
       scratch.axis.set(-motion.vz, 0, motion.vx).normalize();
-      const angle = (motion.speed * MAX_GROUND_SPEED * dt) / PLANET_RADIUS;
-      scratch.deltaQ.setFromAxisAngle(scratch.axis, angle);
+      scratch.deltaQ.setFromAxisAngle(scratch.axis, requestedAngle);
       globe.quaternion.premultiply(scratch.deltaQ);
       globe.quaternion.normalize();
+
+      // 2-pass spherical circle-collision projection (pushes overlapping obstacles
+      // outward from Monomo at north pole [0, 1, 0], giving natural wall-sliding)
+      let hitAny = false;
+      for (let iter = 0; iter < 2; iter++) {
+        let iterHit = false;
+        for (let i = 0; i < PLANET_COLLIDERS.length; i++) {
+          const col = PLANET_COLLIDERS[i];
+          scratch.colliderWorld
+            .copy(scratch.colliderLocal[i])
+            .applyQuaternion(globe.quaternion);
+
+          if (scratch.colliderWorld.y <= col.cosMinAngle) continue;
+
+          const angle = Math.acos(
+            THREE.MathUtils.clamp(scratch.colliderWorld.y, -1, 1)
+          );
+          const pushAngle = col.minAngle - angle;
+          if (pushAngle <= 1e-5) continue;
+
+          // Axis UP x colliderWorld = (w.z, 0, -w.x) rotates obstacle away from north pole
+          const px = scratch.colliderWorld.z;
+          const pz = -scratch.colliderWorld.x;
+          const pLen = Math.hypot(px, pz);
+          if (pLen > 1e-5) {
+            scratch.pushAxis.set(px / pLen, 0, pz / pLen);
+          } else {
+            // Exact north-pole degeneracy fallback: reverse incoming step
+            scratch.pushAxis.copy(scratch.axis).negate();
+          }
+
+          scratch.pushQ.setFromAxisAngle(scratch.pushAxis, pushAngle);
+          globe.quaternion.premultiply(scratch.pushQ);
+          globe.quaternion.normalize();
+          iterHit = true;
+          hitAny = true;
+
+          // Strip inward component from touch flick momentum so flicks glide smoothly
+          if (inp && (inp.flickVx !== 0 || inp.flickVz !== 0) && pLen > 1e-5) {
+            const nx = scratch.colliderWorld.x / pLen;
+            const nz = scratch.colliderWorld.z / pLen;
+            const inward = inp.flickVx * nx + inp.flickVz * nz;
+            if (inward > 0) {
+              inp.flickVx -= inward * nx;
+              inp.flickVz -= inward * nz;
+            }
+          }
+        }
+        if (!iterHit) break;
+      }
+
+      // If blocked nearly head-on so the globe barely moved, calm walk animation speed
+      if (hitAny && requestedAngle > 1e-5) {
+        const dotQ = Math.min(1, Math.abs(scratch.prevQ.dot(globe.quaternion)));
+        const actualAngle = 2 * Math.acos(dotQ);
+        const moveRatio = THREE.MathUtils.clamp(
+          actualAngle / requestedAngle,
+          0,
+          1
+        );
+        motion.speed *= moveRatio;
+      }
     }
 
     // Subtle playful camera tilt following movement direction
@@ -310,7 +387,9 @@ export default function HomePlanetScene({
       />
 
       {/* Transparent backdrop lets CartProvider's global ASCII StarryBackground shine through */}
-      <DistantCosmosProps />
+      <group ref={cosmosGroupRef}>
+        <DistantCosmosProps />
+      </group>
 
       {/* Warm cheerful Katamari daylight key + cool cosmic rim light */}
       <ambientLight intensity={0.44} />
@@ -338,26 +417,35 @@ export default function HomePlanetScene({
         color="#8cc4ff"
       />
 
-      {/* Tilted Katamari diorama rig: places Monomo lower on the globe & centered on screen */}
+      {/* Tilted Katamari diorama rig: places Monomo centered on screen */}
       <group rotation={[PLANET_TILT_X, 0, 0]}>
-        <HomePlanet
-          globeRef={globeRef}
-          activeSpotId={activeSpotId}
-          onSpotClick={onSpotClick}
-        />
+        <group ref={planetGroupRef}>
+          <HomePlanet
+            globeRef={globeRef}
+            activeSpotId={activeSpotId}
+            onSpotClick={onSpotClick}
+          />
+        </group>
 
-        <MonomoCharacter
-          position={[0, PLANET_RADIUS, 0]}
-          scale={0.74}
-          motionRef={motionRef}
-          isNearSpot={Boolean(activeSpotId)}
-          onClick={onMonomoClick}
-        />
+        <group ref={monomoGroupRef}>
+          <MonomoCharacter
+            position={[0, PLANET_RADIUS, 0]}
+            scale={0.74}
+            motionRef={motionRef}
+            isNearSpot={Boolean(activeSpotId)}
+            onClick={onMonomoClick}
+          />
+        </group>
       </group>
 
-      {/* PS2-on-CRT postprocessing filter covering Monomo, globe, landmarks & distant moons */}
+      {/* Postprocessing: retro console pass + selective ASCII on planet/landmarks only (Monomo stays smooth 3D) */}
       <EffectComposer multisampling={0}>
         <Ps2CrtEffect />
+        <SelectiveAsciiEffect
+          monomoGroupRef={monomoGroupRef}
+          planetGroupRef={planetGroupRef}
+          cosmosGroupRef={cosmosGroupRef}
+        />
         <Bloom intensity={0.34} luminanceThreshold={1.08} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>

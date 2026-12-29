@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { PLANET_SPOTS, PLANET_RADIUS } from "@/config/planet";
+import {
+  PLANET_SPOTS,
+  PLANET_RADIUS,
+  PLANET_SCENERY_PROPS,
+} from "@/config/planet";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -149,70 +153,21 @@ function getSurfaceTransform(direction, heightOffset = 0, spin = 0) {
 }
 
 /**
- * Generates decorative Katamari trees, boulders, mushrooms & flowers across the globe
- * while keeping clearings around the 4 contact spots and north pole unobstructed.
+ * Hydrates shared deterministic scenery props with Three.js surface transforms.
  */
 function buildSceneryProps() {
-  const rand = createSeededRandom(2026);
-  const spotDirs = PLANET_SPOTS.map((s) =>
-    new THREE.Vector3(...s.direction).normalize()
-  );
-  const spawnDir = new THREE.Vector3(0, 1, 0);
-
-  const props = [];
-  const chosenDirs = [];
-
-  for (let attempt = 0; attempt < 260 && props.length < 44; attempt++) {
-    // Uniform distribution on sphere
-    const z = rand() * 2 - 1;
-    const theta = rand() * Math.PI * 2;
-    const r = Math.sqrt(Math.max(0, 1 - z * z));
-    const dir = new THREE.Vector3(r * Math.cos(theta), z, r * Math.sin(theta));
-
-    // Keep north-pole spawn clearing clean
-    if (dir.angleTo(spawnDir) < 0.34) continue;
-    // Keep contact spot clearings open for the oversized landmarks
-    if (spotDirs.some((sd) => dir.angleTo(sd) < 0.54)) continue;
-    // Keep props well-spaced from one another
-    if (chosenDirs.some((cd) => dir.angleTo(cd) < 0.28)) continue;
-
-    chosenDirs.push(dir);
-    const roll = rand();
-    let type = "lollipopTree";
-    if (roll < 0.32) type = "lollipopTree";
-    else if (roll < 0.58) type = "pineTree";
-    else if (roll < 0.78) type = "miniBoulder";
-    else type = "mushroomCluster";
-
-    const scale = 0.78 + rand() * 0.46;
-    const spin = rand() * Math.PI * 2;
+  return PLANET_SCENERY_PROPS.map((prop) => {
     const { position, quaternion } = getSurfaceTransform(
-      [dir.x, dir.y, dir.z],
+      prop.direction,
       -0.04,
-      spin
+      prop.spin
     );
-
-    const canopyPalette = [
-      "#3bb54a",
-      "#55d15c",
-      "#2e9e44",
-      "#7be05c",
-      "#47c276",
-    ];
-    const accentPalette = ["#ff6f59", "#f6df59", "#6eb4e2", "#f08cd1"];
-
-    props.push({
-      id: `prop-${props.length}`,
-      type,
+    return {
+      ...prop,
       position,
       quaternion,
-      scale,
-      color: canopyPalette[Math.floor(rand() * canopyPalette.length)],
-      accent: accentPalette[Math.floor(rand() * accentPalette.length)],
-    });
-  }
-
-  return props;
+    };
+  });
 }
 
 function SceneryProp({ prop }) {
