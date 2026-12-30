@@ -96,13 +96,13 @@ export default function HomePlanetPage() {
   const applyStageCursor = useCallback(() => {
     const stageEl = stageRef.current;
     if (!stageEl) return;
-    if (!isMobileRef.current && dirSectorRef.current !== null) {
-      stageEl.style.cursor = DIRECTION_CURSORS[dirSectorRef.current];
-    } else if (
+    if (
       activeSpotRef.current &&
       (activeSpotRef.current.route || activeSpotRef.current.email)
     ) {
       stageEl.style.cursor = "pointer";
+    } else if (!isMobileRef.current && dirSectorRef.current !== null) {
+      stageEl.style.cursor = DIRECTION_CURSORS[dirSectorRef.current];
     } else {
       stageEl.style.cursor = "auto";
     }
