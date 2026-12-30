@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
+import { startThrottledRaf } from "@/hooks/useBrowserState";
 import styles from "./StarryBackground.module.css";
 
 const ASCII_CHARS = " .:-+*=%@#";
@@ -12,7 +13,7 @@ const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
  * AsciiRenderer look without a WebGL context, synchronous GPU readbacks
  * (`getImageData`), or per-frame `innerHTML` table rebuilds.
  */
-export default function StarryBackground({
+function StarryBackground({
   style,
   starCount = 15000,
   starFactor = 6.5,
@@ -63,11 +64,10 @@ export default function StarryBackground({
       stars = next;
     };
 
+    const fontStr = `${fontSize}px "Courier New", monospace`;
+
     const drawFrame = (timeSec) => {
       ctx.clearRect(0, 0, width, height);
-      ctx.font = `${fontSize}px "Courier New", monospace`;
-      ctx.textBaseline = "top";
-      ctx.fillStyle = "#ffffff";
 
       const maxIdx = ASCII_CHARS.length - 1;
       for (let i = 0; i < stars.length; i++) {
@@ -89,6 +89,9 @@ export default function StarryBackground({
       height = nextH;
       canvas.width = width;
       canvas.height = height;
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#ffffff";
       buildStars(width, height);
       drawFrame(performance.now() / 1000);
     };
@@ -98,30 +101,15 @@ export default function StarryBackground({
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(canvas);
 
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (reducedMotion) {
-      return () => {
-        resizeObserver.disconnect();
-      };
-    }
-
-    let rafId = 0;
-    let lastDraw = 0;
-
-    const tick = (now) => {
-      if (!document.hidden && now - lastDraw >= FRAME_INTERVAL_MS) {
-        lastDraw = now;
+    const stopRaf = startThrottledRaf({
+      intervalMs: FRAME_INTERVAL_MS,
+      onFrame: (now) => {
         drawFrame(now / 1000);
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
+      },
+    });
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopRaf();
       resizeObserver.disconnect();
     };
   }, [starCount, starFactor, resolution]);
@@ -135,3 +123,5 @@ export default function StarryBackground({
     />
   );
 }
+
+export default memo(StarryBackground);

@@ -85,6 +85,15 @@
     inset 0 0 2px rgba(220, 242, 255, 0.22);
 }
 
+@media (max-width: 850px), (pointer: coarse) {
+  /* Full-screen backdrop-filter blur/color passes force expensive framebuffer
+     readbacks on mobile GPUs during scroll and animations. */
+  .vibrance,
+  .halation {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .noiseCanvas {
     opacity: 0.011;

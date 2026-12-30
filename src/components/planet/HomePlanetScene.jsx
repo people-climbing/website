@@ -54,11 +54,13 @@ function DistantCosmosProps() {
     const t = state.clock.getElapsedTime();
     const dt = Math.min(delta, 0.05);
     groupRef.current.rotation.y += dt * 0.025;
-    groupRef.current.children.forEach((child, idx) => {
+    const children = groupRef.current.children;
+    for (let idx = 0; idx < children.length; idx++) {
+      const child = children[idx];
       child.position.y =
         COSMOS_BODIES[idx].pos[1] + Math.sin(t * 0.6 + idx * 1.7) * 0.25;
       child.rotation.y += dt * 0.22;
-    });
+    }
   });
 
   return (
@@ -100,6 +102,7 @@ export default function HomePlanetScene({
   onSpotOverlayY,
   onSpotClick,
   onMonomoClick,
+  onReady,
   disabled = false,
   isMobile = false,
 }) {
@@ -112,6 +115,8 @@ export default function HomePlanetScene({
   const activeSpotIdRef = useRef(activeSpotId);
   const lastDirSectorRef = useRef(null);
   const lastOverlayYRef = useRef(null);
+  const readyFramesRef = useRef(0);
+  const readyNotifiedRef = useRef(false);
 
   const size = useThree((state) => state.size);
   const aspect = size.height > 0 ? size.width / size.height : 1;
@@ -199,6 +204,14 @@ export default function HomePlanetScene({
     const cam = cameraRef.current;
     const globe = globeRef.current;
     if (!cam || !globe) return;
+
+    if (!readyNotifiedRef.current) {
+      readyFramesRef.current += 1;
+      if (readyFramesRef.current >= 2) {
+        readyNotifiedRef.current = true;
+        onReady?.();
+      }
+    }
 
     // 1. Project Monomo's world center onto viewport pixels for exact mouse steering
     scratch.monomoWorld.set(0, MONOMO_WORLD_CENTER_Y, MONOMO_WORLD_CENTER_Z);
@@ -454,7 +467,6 @@ export default function HomePlanetScene({
       <PerspectiveCamera
         ref={cameraRef}
         makeDefault
-        position={[0, camBaseY, camBaseZ]}
         fov={cameraFov}
         near={0.1}
         far={220}

@@ -12,17 +12,23 @@ import { Canvas } from "@react-three/fiber";
 
 import SiteHeader from "@/components/SiteHeader";
 import { useCart } from "@/components/CartProvider";
-import { usePageTransition } from "@/components/PageTransition";
+import {
+  usePageLoadingLock,
+  usePageTransition,
+} from "@/components/PageTransition";
 import HomePlanetScene from "@/components/planet/HomePlanetScene";
 import {
   DIRECTION_SECTORS,
   PLANET_SPOTS,
   buildMailtoHref,
 } from "@/config/planet";
+import {
+  MOBILE_MEDIA_QUERY,
+  useDocumentHidden,
+  useMediaQuery,
+} from "@/hooks/useBrowserState";
 
 import styles from "./HomePlanetPage.module.css";
-
-const MOBILE_MEDIA_QUERY = "(max-width: 850px), (pointer: coarse)";
 
 const DIRECTION_CURSORS = Array.from({ length: DIRECTION_SECTORS }, (_, idx) => {
   const deg = (idx * 360) / DIRECTION_SECTORS;
@@ -40,8 +46,9 @@ export default function HomePlanetPage() {
   const { navigate } = usePageTransition();
 
   const [activeSpot, setActiveSpot] = useState(null);
-  const [isMobile, setIsMobile] = useState(false);
-  const [isTabHidden, setIsTabHidden] = useState(false);
+  const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
+  const isTabHidden = useDocumentHidden();
+  const [planetReady, setPlanetReady] = useState(false);
 
   const stageRef = useRef(null);
   const spotAnchorRef = useRef(null);
@@ -91,7 +98,10 @@ export default function HomePlanetPage() {
     if (!stageEl) return;
     if (!isMobileRef.current && dirSectorRef.current !== null) {
       stageEl.style.cursor = DIRECTION_CURSORS[dirSectorRef.current];
-    } else if (activeSpotRef.current) {
+    } else if (
+      activeSpotRef.current &&
+      (activeSpotRef.current.route || activeSpotRef.current.email)
+    ) {
       stageEl.style.cursor = "pointer";
     } else {
       stageEl.style.cursor = "auto";
@@ -118,23 +128,20 @@ export default function HomePlanetPage() {
   }, [activeSpot, applyStageCursor]);
 
   useEffect(() => {
-    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const update = () => {
-      isMobileRef.current = mq.matches;
-      setIsMobile(mq.matches);
-      applyStageCursor();
-    };
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, [applyStageCursor]);
+    isMobileRef.current = isMobile;
+    applyStageCursor();
+  }, [isMobile, applyStageCursor]);
 
   useEffect(() => {
-    const handleVisibility = () => setIsTabHidden(document.hidden);
-    handleVisibility();
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibility);
+    if (planetReady) return;
+    const fallback = window.setTimeout(() => setPlanetReady(true), 10000);
+    return () => window.clearTimeout(fallback);
+  }, [planetReady]);
+
+  usePageLoadingLock(!planetReady, "home-planet");
+
+  const handlePlanetReady = useCallback(() => {
+    setPlanetReady(true);
   }, []);
 
   const clearMovementInputs = useCallback(() => {
@@ -465,7 +472,7 @@ export default function HomePlanetPage() {
         <Canvas
           shadows
           dpr={isMobile ? [1, 2] : [1, 1.5]}
-          frameloop={isTabHidden ? "demand" : "always"}
+          frameloop={isTabHidden || isCartOpen ? "demand" : "always"}
           performance={{ min: 0.5 }}
           gl={{
             alpha: true,
@@ -482,7 +489,8 @@ export default function HomePlanetPage() {
               onSpotOverlayY={handleSpotOverlayY}
               onSpotClick={handleSpotClick}
               onMonomoClick={handleStageClick}
-              disabled={isCartOpen}
+              onReady={handlePlanetReady}
+              disabled={isCartOpen || !planetReady}
               isMobile={isMobile}
             />
           </Suspense>
@@ -509,7 +517,7 @@ export default function HomePlanetPage() {
             >
               {activeSpot.title}
             </Link>
-          ) : (
+          ) : activeSpot.email ? (
             <a
               href={buildMailtoHref(activeSpot)}
               target="_blank"
@@ -529,6 +537,13 @@ export default function HomePlanetPage() {
             >
               {activeSpot.title}
             </a>
+          ) : (
+            <span
+              className={styles.spotLabel}
+              style={{ "--spot-accent": activeSpot.accent, cursor: "default" }}
+            >
+              {activeSpot.title}
+            </span>
           ))}
       </div>
     </main>

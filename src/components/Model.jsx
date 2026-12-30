@@ -1,14 +1,44 @@
 "use client";
-import { useRef, useEffect, useMemo, useState } from "react";
+import { memo, useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { wrapAngle } from "@/lib/math";
 
 const DANCE_BPM = 124;
 const BEATS_PER_SECOND = DANCE_BPM / 60;
 const BEATS_PER_MOVE = 8;
 const FALL_GRAVITY = 18;
 const FLOOR_Y = -1;
+
+const SHARED_HITBOX_GEO = new THREE.BoxGeometry(1, 1, 1);
+const SHARED_HITBOX_MAT = new THREE.MeshBasicMaterial({
+  colorWrite: false,
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const SHARED_RING_GEO = new THREE.CircleGeometry(0.6, 64);
+const SHARED_RING_MAT = new THREE.MeshStandardMaterial({
+  color: "white",
+  emissive: "white",
+  emissiveIntensity: 4,
+  transparent: true,
+  opacity: 0.8,
+  toneMapped: false,
+});
+
+const DANCE_POSE_SCRATCH = {
+  x: 0,
+  y: 0,
+  z: 0,
+  rotX: 0,
+  rotZ: 0,
+  twistY: 0,
+  scaleY: 1,
+  spinSpeed: 0,
+};
 
 function dampSnap(current, target, alpha) {
   const next = THREE.MathUtils.lerp(current, target, alpha);
@@ -23,12 +53,7 @@ function resetHoverAnimState(anim) {
   anim.elapsed = 0;
 }
 
-function wrapAngle(angle) {
-  const twoPi = Math.PI * 2;
-  return ((((angle + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
-}
-
-function getDancePose(moveIndex, beat, dir) {
+function getDancePose(moveIndex, beat, dir, out = DANCE_POSE_SCRATCH) {
   const beatAngle = beat * Math.PI;
   const sinBeat = Math.sin(beatAngle);
   const cosBeat = Math.cos(beatAngle);
@@ -38,65 +63,61 @@ function getDancePose(moveIndex, beat, dir) {
 
   switch (moveIndex) {
     case 0: // Two-step bounce
-      return {
-        x: sinBeat * 0.34 * dir,
-        y: hop * 0.44,
-        z: Math.cos(beatAngle * 2) * 0.09,
-        rotX: Math.sin(beatAngle * 2) * 0.14,
-        rotZ: -sinBeat * 0.26 * dir,
-        twistY: sinBeat * 0.38 * dir,
-        scaleY: 1 - 0.16 * impact + 0.11 * hop,
-        spinSpeed: -0.55,
-      };
+      out.x = sinBeat * 0.34 * dir;
+      out.y = hop * 0.44;
+      out.z = Math.cos(beatAngle * 2) * 0.09;
+      out.rotX = Math.sin(beatAngle * 2) * 0.14;
+      out.rotZ = -sinBeat * 0.26 * dir;
+      out.twistY = sinBeat * 0.38 * dir;
+      out.scaleY = 1 - 0.16 * impact + 0.11 * hop;
+      out.spinSpeed = -0.55;
+      return out;
 
     case 1: { // Disco groove & spin flourish
       const spinAccent = Math.pow(Math.max(0, sinBeat), 2);
       const discoHop = Math.pow(absSin, 0.65);
-      return {
-        x: Math.sin(beatAngle * 0.5) * 0.28 * dir,
-        y: discoHop * 0.35,
-        z: Math.cos(beatAngle * 0.5) * 0.2,
-        rotX: -0.11 + Math.sin(beatAngle * 2) * 0.16,
-        rotZ: sinBeat * 0.28 * dir,
-        twistY: 0,
-        scaleY: 1 - 0.13 * impact + 0.12 * discoHop,
-        spinSpeed: (-0.7 - spinAccent * 4.4) * dir,
-      };
+      out.x = Math.sin(beatAngle * 0.5) * 0.28 * dir;
+      out.y = discoHop * 0.35;
+      out.z = Math.cos(beatAngle * 0.5) * 0.2;
+      out.rotX = -0.11 + Math.sin(beatAngle * 2) * 0.16;
+      out.rotZ = sinBeat * 0.28 * dir;
+      out.twistY = 0;
+      out.scaleY = 1 - 0.13 * impact + 0.12 * discoHop;
+      out.spinSpeed = (-0.7 - spinAccent * 4.4) * dir;
+      return out;
     }
 
     case 2: { // Twist & double-time shimmy
       const doubleHop = Math.abs(Math.sin(beatAngle * 2));
       const doubleImpact = Math.pow(Math.cos(beatAngle * 2), 4);
-      return {
-        x: sinBeat * 0.4 * dir,
-        y: doubleHop * 0.22,
-        z: 0,
-        rotX: cosBeat * 0.14,
-        rotZ: Math.sin(beatAngle * 2) * 0.22 * dir,
-        twistY: Math.sin(beatAngle * 2) * 0.55 * dir,
-        scaleY: 1 - 0.14 * doubleImpact + 0.08 * doubleHop,
-        spinSpeed: -0.45,
-      };
+      out.x = sinBeat * 0.4 * dir;
+      out.y = doubleHop * 0.22;
+      out.z = 0;
+      out.rotX = cosBeat * 0.14;
+      out.rotZ = Math.sin(beatAngle * 2) * 0.22 * dir;
+      out.twistY = Math.sin(beatAngle * 2) * 0.55 * dir;
+      out.scaleY = 1 - 0.14 * doubleImpact + 0.08 * doubleHop;
+      out.spinSpeed = -0.45;
+      return out;
     }
 
     case 3: // Party hop & sway
     default: {
       const highHop = Math.pow(absSin, 0.6);
-      return {
-        x: Math.sin(beatAngle * 0.5) * 0.32 * dir,
-        y: highHop * 0.62,
-        z: sinBeat * 0.17,
-        rotX: -Math.sin(beatAngle * 2) * 0.18,
-        rotZ: sinBeat * 0.3 * dir,
-        twistY: sinBeat * 0.44 * dir,
-        scaleY: 1 - 0.2 * impact + 0.15 * highHop,
-        spinSpeed: -0.65,
-      };
+      out.x = Math.sin(beatAngle * 0.5) * 0.32 * dir;
+      out.y = highHop * 0.62;
+      out.z = sinBeat * 0.17;
+      out.rotX = -Math.sin(beatAngle * 2) * 0.18;
+      out.rotZ = sinBeat * 0.3 * dir;
+      out.twistY = sinBeat * 0.44 * dir;
+      out.scaleY = 1 - 0.2 * impact + 0.15 * highHop;
+      out.spinSpeed = -0.65;
+      return out;
     }
   }
 }
 
-export default function Model({
+function Model({
   model,
   idx,
   gridCols = 4,
@@ -368,6 +389,22 @@ export default function Model({
     if (hasHoverAnimation) {
       const anim = hoverAnimRef.current;
       const isHoverActive = isDancingRef.current;
+
+      if (
+        !isHoverActive &&
+        anim.blend === 0 &&
+        spinAngleRef.current === 0 &&
+        (!ringRef.current || ringRef.current.scale.x === 1) &&
+        (!anim.hoverAction ||
+          (anim.hoverAction.getEffectiveTimeScale() === 0 &&
+            (!anim.idleAction || anim.hoverAction.time === 0)))
+      ) {
+        if (anim.idleAction && anim.mixer) {
+          anim.mixer.update(dt);
+        }
+        return;
+      }
+
       const targetBlend = isHoverActive ? 1 : 0;
       const blendRate = isHoverActive ? 8.5 : 7.5;
       const blendDamp = 1 - Math.exp(-blendRate * dt);
@@ -422,11 +459,7 @@ export default function Model({
         const targetRing = isHoverActive
           ? 1 + 0.1 * Math.pow(Math.abs(Math.sin(anim.elapsed * 2.2)), 2)
           : 1;
-        const s = THREE.MathUtils.lerp(
-          ringRef.current.scale.x,
-          targetRing,
-          blendDamp
-        );
+        const s = dampSnap(ringRef.current.scale.x, targetRing, blendDamp);
         ringRef.current.scale.set(s, s, 1);
       }
 
@@ -439,7 +472,7 @@ export default function Model({
       const beat = danceTimeRef.current * BEATS_PER_SECOND;
       const moveIndex =
         (idx + danceCycleRef.current - 1 + Math.floor(beat / BEATS_PER_MOVE)) % 4;
-      const pose = getDancePose(moveIndex, beat, danceDir);
+      const pose = getDancePose(moveIndex, beat, danceDir, DANCE_POSE_SCRATCH);
 
       const targetX = pose.x;
       const targetY = FLOOR_Y + pose.y;
@@ -475,6 +508,23 @@ export default function Model({
         ringRef.current.scale.set(pulse, pulse, 1);
       }
     } else {
+      if (
+        danceGroup.position.y === FLOOR_Y &&
+        velYRef.current === 0 &&
+        danceGroup.position.x === 0 &&
+        danceGroup.position.z === 0 &&
+        danceGroup.rotation.x === 0 &&
+        danceGroup.rotation.z === 0 &&
+        danceGroup.scale.x === 1 &&
+        danceGroup.scale.y === 1 &&
+        danceGroup.scale.z === 1 &&
+        twistRef.current === 0 &&
+        spinAngleRef.current === 0 &&
+        (!ringRef.current || ringRef.current.scale.x === 1)
+      ) {
+        return;
+      }
+
       // Fall back to the floor under gravity
       if (danceGroup.position.y > FLOOR_Y || velYRef.current > 0) {
         velYRef.current -= FALL_GRAVITY * dt;
@@ -510,7 +560,7 @@ export default function Model({
       spinAngleRef.current = dampSnap(spinAngleRef.current, 0, returnDamp);
 
       if (ringRef.current) {
-        const s = THREE.MathUtils.lerp(ringRef.current.scale.x, 1, returnDamp);
+        const s = dampSnap(ringRef.current.scale.x, 1, returnDamp);
         ringRef.current.scale.set(s, s, 1);
       }
     }
@@ -520,25 +570,17 @@ export default function Model({
 
   return (
     <group position={[x, 0, z]}>
-      {/* Selection Circle - always exactly on the floor */}
-      {isSelected && (
-        <mesh
-          ref={ringRef}
-          position={[0, FLOOR_Y + 0.01, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          receiveShadow
-        >
-          <circleGeometry args={[0.6, 64]} />
-          <meshStandardMaterial
-            color="white"
-            emissive="white"
-            emissiveIntensity={4}
-            transparent
-            opacity={0.8}
-            toneMapped={false}
-          />
-        </mesh>
-      )}
+      {/* Selection Circle - always mounted on shared geo/mat, toggled via visibility */}
+      <mesh
+        ref={ringRef}
+        visible={isSelected}
+        position={[0, FLOOR_Y + 0.01, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        geometry={SHARED_RING_GEO}
+        material={SHARED_RING_MAT}
+        receiveShadow
+        dispose={null}
+      />
 
       <group
         ref={hoverGroupRef}
@@ -548,16 +590,13 @@ export default function Model({
         onPointerUp={handlePointerUp}
       >
         {/* Stationary tightly-fitted hitbox so hover matches each model's real silhouette */}
-        <mesh position={hitbox.center}>
-          <boxGeometry args={hitbox.size} />
-          <meshBasicMaterial
-            colorWrite={false}
-            transparent
-            opacity={0}
-            depthWrite={false}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
+        <mesh
+          position={hitbox.center}
+          scale={hitbox.size}
+          geometry={SHARED_HITBOX_GEO}
+          material={SHARED_HITBOX_MAT}
+          dispose={null}
+        />
 
         {/* Dance pivot anchored on the floor so squash-and-stretch and leans pivot from the feet */}
         <group ref={danceRef} position={[0, FLOOR_Y, 0]} rotation-order="ZXY">
@@ -576,3 +615,5 @@ export default function Model({
     </group>
   );
 }
+
+export default memo(Model);

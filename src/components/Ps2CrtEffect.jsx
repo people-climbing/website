@@ -1,32 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Effect, BlendFunction } from "postprocessing";
 
 const PS2_CRT_FRAGMENT_SHADER = /* glsl */ `
-// Classic PS2 Graphics Synthesizer 4x4 ordered Bayer dither matrix
+// Classic PS2 Graphics Synthesizer 4x4 ordered Bayer dither matrix (branchless)
 float bayer4x4(vec2 p) {
   vec2 c = mod(floor(p), 4.0);
-  int x = int(c.x);
-  int y = int(c.y);
-  int idx = y * 4 + x;
-
-  if (idx == 0)  return 0.0 / 16.0;
-  if (idx == 1)  return 8.0 / 16.0;
-  if (idx == 2)  return 2.0 / 16.0;
-  if (idx == 3)  return 10.0 / 16.0;
-  if (idx == 4)  return 12.0 / 16.0;
-  if (idx == 5)  return 4.0 / 16.0;
-  if (idx == 6)  return 14.0 / 16.0;
-  if (idx == 7)  return 6.0 / 16.0;
-  if (idx == 8)  return 3.0 / 16.0;
-  if (idx == 9)  return 11.0 / 16.0;
-  if (idx == 10) return 1.0 / 16.0;
-  if (idx == 11) return 9.0 / 16.0;
-  if (idx == 12) return 15.0 / 16.0;
-  if (idx == 13) return 7.0 / 16.0;
-  if (idx == 14) return 13.0 / 16.0;
-  return 5.0 / 16.0;
+  vec2 low = mod(c, 2.0);
+  vec2 high = floor(c * 0.5);
+  float b3 = abs(low.x - low.y);
+  float b2 = low.y;
+  float b1 = abs(high.x - high.y);
+  float b0 = high.y;
+  return (b3 * 8.0 + b2 * 4.0 + b1 * 2.0 + b0) / 16.0;
 }
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
@@ -55,12 +42,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
   vec3 col = vec3(texR.r, texG.g, texB.b);
 
-  // Soft horizontal composite smear to emulate analog CRT bandwidth roll-off
-  vec2 smearOffset = vec2(1.1 / max(1.0, resolution.x), 0.0);
-  vec3 smear = (
-    texture2D(inputBuffer, clamp(sampleUv - smearOffset, 0.0, 1.0)).rgb +
-    texture2D(inputBuffer, clamp(sampleUv + smearOffset, 0.0, 1.0)).rgb
-  ) * 0.5;
+  // Soft horizontal composite smear reusing chroma-shifted taps to emulate analog CRT bandwidth roll-off
+  vec3 smear = (texR.rgb + texB.rgb) * 0.5;
   col = mix(col, smear, 0.2);
 
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -93,5 +76,12 @@ class Ps2CrtEffectImpl extends Effect {
  */
 export default function Ps2CrtEffect() {
   const [effect] = useState(() => new Ps2CrtEffectImpl());
+
+  useEffect(() => {
+    return () => {
+      effect.dispose();
+    };
+  }, [effect]);
+
   return <primitive object={effect} dispose={null} />;
 }

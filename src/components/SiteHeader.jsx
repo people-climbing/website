@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
 import PplTrioLogo from "@/components/PplTrioLogo";
+import { useCartCountFlicker, useEscapeKey } from "@/hooks/useBrowserState";
 import styles from "./SiteHeader.module.css";
 
 const NAV_ITEMS = [
@@ -26,38 +27,17 @@ export default function SiteHeader({
   const pathname = usePathname();
   const { totalCount, hydrated, isOpen: isCartOpen, toggleCart } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [flickerState, setFlickerState] = useState({ active: false, id: 0 });
-  const prevTotalCountRef = useRef(null);
+  const { flickerState, handleFlickerEnd } = useCartCountFlicker(
+    hydrated,
+    totalCount,
+    showCart
+  );
 
-  // Trigger CRT TV flicker whenever cart count changes after initial hydration
-  useEffect(() => {
-    if (!hydrated) return;
-    if (prevTotalCountRef.current === null) {
-      prevTotalCountRef.current = totalCount;
-      return;
-    }
-    if (prevTotalCountRef.current === totalCount) return;
-    prevTotalCountRef.current = totalCount;
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+  }, []);
 
-    const rafId = requestAnimationFrame(() => {
-      setFlickerState((prev) => ({ active: true, id: prev.id + 1 }));
-    });
-    const clearTimer = window.setTimeout(() => {
-      setFlickerState((prev) =>
-        prev.active ? { ...prev, active: false } : prev
-      );
-    }, 520);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(clearTimer);
-    };
-  }, [hydrated, totalCount]);
-
-  const handleFlickerEnd = () => {
-    setFlickerState((prev) =>
-      prev.active ? { ...prev, active: false } : prev
-    );
-  };
+  useEscapeKey(menuOpen, closeMenu);
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -76,15 +56,9 @@ export default function SiteHeader({
     return () => cancelAnimationFrame(rafId);
   }, [isCartOpen]);
 
-  // Close mobile menu on Escape or when resizing back to desktop
+  // Close mobile menu when resizing back to desktop
   useEffect(() => {
     if (!menuOpen) return;
-
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    };
 
     const mq = window.matchMedia("(min-width: 851px)");
     const handleMediaChange = (event) => {
@@ -93,10 +67,8 @@ export default function SiteHeader({
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
     mq.addEventListener("change", handleMediaChange);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       mq.removeEventListener("change", handleMediaChange);
     };
   }, [menuOpen]);
@@ -130,7 +102,7 @@ export default function SiteHeader({
             }
           }}
         >
-          <nav className={styles.mobileOverlayNav} aria-label="Primary">
+          <nav className={styles.mobileOverlayNav} aria-label="Mobile navigation">
             {NAV_ITEMS.map(({ href, label }, index) => {
               const isActive =
                 pathname === href || pathname?.startsWith(`${href}/`);
@@ -237,11 +209,13 @@ export default function SiteHeader({
                 }
               >
                 <span
-                  key={`mobile-menu-${flickerState.id}`}
+                  key={
+                    showCart ? `mobile-menu-${flickerState.id}` : "mobile-menu"
+                  }
                   className={`${styles.flickerWrap} ${
                     showCart && flickerState.active ? styles.crtFlicker : ""
                   }`}
-                  onAnimationEnd={handleFlickerEnd}
+                  onAnimationEnd={showCart ? handleFlickerEnd : undefined}
                 >
                   <span>{menuOpen ? "CLOSE" : "MENU"}</span>
                   {!menuOpen && showCart && totalCount > 0 && (

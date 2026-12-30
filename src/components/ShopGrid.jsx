@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { getShopItemPalette } from "@/config/shop";
 import AsciiAura from "@/components/AsciiAura";
 import SiteHeader from "@/components/SiteHeader";
-import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
+import { useMediaQuery } from "@/hooks/useBrowserState";
+import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
 import styles from "@/app/shop/page.module.css";
 
 const GRID_COLS = 4;
 const ITEMS_PER_ROW = 2;
 const MIN_ROWS = 2;
+const emptySubscribe = () => () => {};
 
 function shuffleIndices(length) {
   const pool = Array.from({ length }, (_, i) => i);
@@ -27,7 +36,7 @@ function shuffleIndices(length) {
  * shuffled batches when the grid grows past the base hold count.
  */
 function pickRandomHolds(count) {
-  const holdCount = CLIMBING_HOLDS.length;
+  const holdCount = CLIMBING_HOLD_COUNT;
   const result = [];
   while (result.length < count) {
     const batch = shuffleIndices(holdCount);
@@ -68,7 +77,7 @@ function ItemRing({ pathId, ringText }) {
   );
 }
 
-function ShopCardMedia({
+const ShopCardMedia = memo(function ShopCardMedia({
   item,
   holdAscii,
   isHighlighted,
@@ -112,7 +121,7 @@ function ShopCardMedia({
       <ItemRing pathId={pathId} ringText={item.ringText} />
     </div>
   );
-}
+});
 
 export default function ShopGrid({ catalogItems = [] }) {
   const items = useMemo(
@@ -142,13 +151,19 @@ export default function ShopGrid({ catalogItems = [] }) {
   const slotCount = rowCount * GRID_COLS;
 
   const [holdIndices, setHoldIndices] = useState(() =>
-    Array.from({ length: slotCount }, (_, idx) => idx % CLIMBING_HOLDS.length)
+    Array.from({ length: slotCount }, (_, idx) => idx % CLIMBING_HOLD_COUNT)
   );
   const [hoveredId, setHoveredId] = useState(null);
   const [lastHoveredId, setLastHoveredId] = useState(() => items[0]?.id || null);
   const [auraOrigin, setAuraOrigin] = useState({ x: "50vw", y: "50vh" });
-  const [isMobile, setIsMobile] = useState(false);
+  const isMobile = useMediaQuery("(max-width: 768px)");
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [focusedId, setFocusedId] = useState(() => items[0]?.id || null);
+  const focusedIdRef = useRef(items[0]?.id || null);
   const carouselRef = useRef(null);
   const slideRefs = useRef([]);
 
@@ -160,48 +175,48 @@ export default function ShopGrid({ catalogItems = [] }) {
   }, [slotCount]);
 
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 768px)");
-    const rafId = requestAnimationFrame(() => {
-      setIsMobile(mq.matches);
-    });
-    const handleChange = (e) => {
-      setIsMobile(e.matches);
-      if (!e.matches) {
-        setHoveredId(null);
-      }
-    };
-    mq.addEventListener("change", handleChange);
-    return () => {
-      cancelAnimationFrame(rafId);
-      mq.removeEventListener("change", handleChange);
-    };
-  }, []);
-
-  useEffect(() => {
     const container = carouselRef.current;
     if (!isMobile || !container) return;
 
     let rafId = null;
+    let slideCenters = [];
+    let containerHalfH = container.clientHeight * 0.5;
+
+    const measureSlides = () => {
+      containerHalfH = container.clientHeight * 0.5;
+      slideCenters = [];
+      for (const el of slideRefs.current) {
+        if (!el) continue;
+        const id = el.getAttribute("data-item-id");
+        if (!id) continue;
+        slideCenters.push({
+          id,
+          centerY: el.offsetTop + el.offsetHeight * 0.5,
+        });
+      }
+    };
+
     const updateFocusedFromCenter = () => {
       rafId = null;
-      const containerRect = container.getBoundingClientRect();
-      const centerY = containerRect.top + containerRect.height / 2;
+      if (slideCenters.length === 0) {
+        measureSlides();
+      }
+      const centerY = container.scrollTop + containerHalfH;
 
       let closestId = null;
       let closestDist = Infinity;
 
-      for (const el of slideRefs.current) {
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const elCenterY = rect.top + rect.height / 2;
-        const dist = Math.abs(elCenterY - centerY);
+      for (let i = 0; i < slideCenters.length; i++) {
+        const slide = slideCenters[i];
+        const dist = Math.abs(slide.centerY - centerY);
         if (dist < closestDist) {
           closestDist = dist;
-          closestId = el.getAttribute("data-item-id");
+          closestId = slide.id;
         }
       }
 
-      if (closestId) {
+      if (closestId && closestId !== focusedIdRef.current) {
+        focusedIdRef.current = closestId;
         setFocusedId(closestId);
       }
     };
@@ -212,14 +227,20 @@ export default function ShopGrid({ catalogItems = [] }) {
       }
     };
 
+    const handleResize = () => {
+      measureSlides();
+      handleScroll();
+    };
+
+    measureSlides();
     handleScroll();
     container.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", handleScroll);
+    window.addEventListener("resize", handleResize);
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       container.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", handleScroll);
+      window.removeEventListener("resize", handleResize);
     };
   }, [isMobile, items.length]);
 
@@ -284,11 +305,11 @@ export default function ShopGrid({ catalogItems = [] }) {
           aria-hidden="true"
         >
           <div className={styles.viewportColorWash} />
-          <div key={displayEffectId} className={styles.viewportAuraAnchor}>
+          <div className={styles.viewportAuraAnchor}>
             <AsciiAura
               active={activeEffectId !== null}
-              cols={64}
-              rows={40}
+              cols={isMobile ? 40 : 64}
+              rows={isMobile ? 28 : 40}
               seed={activeItem.seed}
               color={activeItem.blobColor}
               className={styles.viewportAura}
@@ -299,109 +320,111 @@ export default function ShopGrid({ catalogItems = [] }) {
 
       <SiteHeader showCart />
 
-      {/* Desktop / Tablet 4-column alternating hold grid */}
-      <main className={styles.grid}>
-        {gridSlots.map((item, slotIdx) => {
-          const holdAscii =
-            CLIMBING_HOLDS[
-              holdIndices[slotIdx] ?? slotIdx % CLIMBING_HOLDS.length
-            ];
-
-          if (!item) {
-            return (
-              <div key={`hold-${slotIdx}`} className={styles.emptyCell}>
-                <div className={styles.mediaBox}>
-                  <pre className={styles.itemHold} aria-hidden="true">
-                    {holdAscii}
-                  </pre>
-                </div>
-              </div>
+      {/* Desktop / Tablet 4-column alternating hold grid (unmounted on mobile after hydration) */}
+      {!isMobile && (
+        <main className={styles.grid}>
+          {gridSlots.map((item, slotIdx) => {
+            const holdAscii = getClimbingHold(
+              holdIndices[slotIdx] ?? slotIdx % CLIMBING_HOLD_COUNT
             );
-          }
 
-          const isHovered = hoveredId === item.id;
+            if (!item) {
+              return (
+                <div key={`hold-${slotIdx}`} className={styles.emptyCell}>
+                  <div className={styles.mediaBox}>
+                    <pre className={styles.itemHold} aria-hidden="true">
+                      {holdAscii}
+                    </pre>
+                  </div>
+                </div>
+              );
+            }
 
-          return (
-            <Link
-              key={item.id}
-              href={`/shop/${item.slug}`}
-              className={styles.card}
-              aria-label={`${item.title} ${item.price}`}
-              data-hovered={isHovered}
-              onMouseEnter={(e) => handleEnter(item.id, e)}
-              onMouseLeave={() => handleLeave(item.id)}
-              onFocus={(e) => handleEnter(item.id, e)}
-              onBlur={() => handleLeave(item.id)}
-            >
-              <ShopCardMedia
-                item={item}
-                holdAscii={holdAscii}
-                isHighlighted={isHovered}
-                pathId={`ring-path-${item.id}`}
-                dataMediaBox
-                eagerPrimary
-              />
-            </Link>
-          );
-        })}
-      </main>
-
-      {/* Mobile vertical snap carousel (one item in focus at a time) */}
-      <section className={styles.mobileCarouselWrap} aria-label="Shop items">
-        <div ref={carouselRef} className={styles.mobileCarousel}>
-          {items.map((item, idx) => {
-            const isFocused = focusedId === item.id;
-            const holdAscii =
-              CLIMBING_HOLDS[holdIndices[idx] ?? idx % CLIMBING_HOLDS.length];
+            const isHovered = hoveredId === item.id;
 
             return (
-              <div
-                key={`mobile-${item.id}`}
-                ref={(el) => {
-                  slideRefs.current[idx] = el;
-                }}
-                data-item-id={item.id}
-                className={styles.mobileSlide}
+              <Link
+                key={item.id}
+                href={`/shop/${item.slug}`}
+                className={styles.card}
+                aria-label={`${item.title} ${item.price}`}
+                data-hovered={isHovered}
+                onMouseEnter={(e) => handleEnter(item.id, e)}
+                onMouseLeave={() => handleLeave(item.id)}
+                onFocus={(e) => handleEnter(item.id, e)}
+                onBlur={() => handleLeave(item.id)}
               >
-                <Link
-                  href={`/shop/${item.slug}`}
-                  className={styles.mobileCard}
-                  aria-label={
-                    isFocused
-                      ? `${item.title} ${item.price}`
-                      : `Focus ${item.title}`
-                  }
-                  data-focused={isFocused}
-                  onClick={(e) => {
-                    if (isFocused) return;
-                    e.preventDefault();
-                    const container = carouselRef.current;
-                    const slideEl = slideRefs.current[idx];
-                    if (container && slideEl) {
-                      const containerRect = container.getBoundingClientRect();
-                      const elRect = slideEl.getBoundingClientRect();
-                      const targetTop =
-                        container.scrollTop +
-                        (elRect.top + elRect.height / 2) -
-                        (containerRect.top + containerRect.height / 2);
-                      container.scrollTo({ top: targetTop, behavior: "smooth" });
-                    }
-                  }}
-                >
-                  <ShopCardMedia
-                    item={item}
-                    holdAscii={holdAscii}
-                    isHighlighted={isFocused}
-                    pathId={`mobile-ring-path-${item.id}`}
-                    eagerPrimary={idx === 0}
-                    eagerHover={idx === 0}
-                  />
-                </Link>
-              </div>
+                <ShopCardMedia
+                  item={item}
+                  holdAscii={holdAscii}
+                  isHighlighted={isHovered}
+                  pathId={`ring-path-${item.id}`}
+                  dataMediaBox
+                  eagerPrimary
+                />
+              </Link>
             );
           })}
-        </div>
-      </section>
+        </main>
+      )}
+
+      {/* Mobile vertical snap carousel (unmounted on desktop after hydration) */}
+      {(!mounted || isMobile) && (
+        <section className={styles.mobileCarouselWrap} aria-label="Shop items">
+          <div ref={carouselRef} className={styles.mobileCarousel}>
+            {items.map((item, idx) => {
+              const isFocused = focusedId === item.id;
+              const holdAscii = getClimbingHold(
+                holdIndices[idx] ?? idx % CLIMBING_HOLD_COUNT
+              );
+
+              return (
+                <div
+                  key={`mobile-${item.id}`}
+                  ref={(el) => {
+                    slideRefs.current[idx] = el;
+                  }}
+                  data-item-id={item.id}
+                  className={styles.mobileSlide}
+                >
+                  <Link
+                    href={`/shop/${item.slug}`}
+                    className={styles.mobileCard}
+                    aria-label={
+                      isFocused
+                        ? `${item.title} ${item.price}`
+                        : `Focus ${item.title}`
+                    }
+                    data-focused={isFocused}
+                    onClick={(e) => {
+                      if (isFocused) return;
+                      e.preventDefault();
+                      const container = carouselRef.current;
+                      const slideEl = slideRefs.current[idx];
+                      if (container && slideEl) {
+                        const targetTop =
+                          slideEl.offsetTop +
+                          slideEl.offsetHeight * 0.5 -
+                          container.clientHeight * 0.5;
+                        container.scrollTo({ top: targetTop, behavior: "smooth" });
+                      }
+                    }}
+                  >
+                    <ShopCardMedia
+                      item={item}
+                      holdAscii={holdAscii}
+                      isHighlighted={isFocused}
+                      pathId={`mobile-ring-path-${item.id}`}
+                      eagerPrimary={idx === 0}
+                      eagerHover={idx === 0}
+                    />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

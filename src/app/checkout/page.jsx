@@ -8,10 +8,30 @@ import { loadStripe } from "@stripe/stripe-js";
 import { formatMoney, useCart } from "@/components/CartProvider";
 import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
+import { formatCartItemVariant } from "@/lib/cartUtils";
 import styles from "./page.module.css";
 
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
-const stripePromise = stripeKey ? loadStripe(stripeKey) : null;
+let stripePromise = null;
+
+function getStripePromise() {
+  if (!stripeKey) return null;
+  if (!stripePromise) {
+    stripePromise = loadStripe(stripeKey);
+  }
+  return stripePromise;
+}
+
+function cleanupStripeElement(el) {
+  if (!el) return;
+  try {
+    if (typeof el.destroy === "function") {
+      el.destroy();
+    } else {
+      el.unmount?.();
+    }
+  } catch {}
+}
 
 const CHECKOUT_APPEARANCE = {
   theme: "night",
@@ -131,7 +151,8 @@ export default function CheckoutPage() {
       setSessionTotalLabel(null);
       actionsRef.current = null;
 
-      if (!stripePromise) {
+      const stripeLoader = getStripePromise();
+      if (!stripeLoader) {
         setSessionError("Stripe publishable key is not configured.");
         return;
       }
@@ -139,7 +160,7 @@ export default function CheckoutPage() {
       try {
         const [{ clientSecret }, stripe] = await Promise.all([
           createSessionRef.current(),
-          stripePromise,
+          stripeLoader,
         ]);
 
         if (cancelled) return;
@@ -240,15 +261,9 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true;
       actionsRef.current = null;
-      try {
-        expressEl?.unmount();
-      } catch {}
-      try {
-        addressEl?.unmount();
-      } catch {}
-      try {
-        paymentEl?.unmount();
-      } catch {}
+      cleanupStripeElement(expressEl);
+      cleanupStripeElement(addressEl);
+      cleanupStripeElement(paymentEl);
     };
   }, [hydrated, cartSignature]);
 
@@ -338,13 +353,7 @@ export default function CheckoutPage() {
                         </span>
                       </div>
                       <span className={styles.itemMeta}>
-                        {item.styleLabel &&
-                        !String(item.title || "")
-                          .toLowerCase()
-                          .includes(item.styleLabel.toLowerCase())
-                          ? `${item.styleLabel.toUpperCase()} / `
-                          : ""}
-                        {String(item.sizeLabel || item.size).toUpperCase()} ×{" "}
+                        {formatCartItemVariant(item, " / ").toUpperCase()} ×{" "}
                         {item.quantity}
                       </span>
                     </div>

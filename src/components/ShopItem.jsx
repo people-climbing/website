@@ -1,187 +1,53 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
-import PhotoSwipeLightbox from "photoswipe/lightbox";
 import "photoswipe/style.css";
 
 import AsciiAura from "@/components/AsciiAura";
 import { useCart } from "@/components/CartProvider";
 import SiteHeader from "@/components/SiteHeader";
 import { getShopItemPalette } from "@/config/shop";
+import { MOBILE_MEDIA_QUERY, useMediaQuery } from "@/hooks/useBrowserState";
+import { buildCartItemKey } from "@/lib/cartUtils";
+import {
+  NAV_CLIMBER_NEXT_DYNO,
+  NAV_CLIMBER_NEXT_REST,
+  NAV_CLIMBER_PREV_DYNO,
+  NAV_CLIMBER_PREV_REST,
+  NAV_HOLD_NEXT,
+  NAV_HOLD_PREV,
+  renderLinkedText,
+  resolveArtCredit,
+  resolveSizeOptions,
+} from "@/lib/shopItemUtils";
 import styles from "./ShopItem.module.css";
-
-const DEFAULT_SIZES = [
-  { value: "small", label: "S" },
-  { value: "medium", label: "M" },
-  { value: "large", label: "L" },
-  { value: "xlarge", label: "XL" },
-];
-
-const SIZE_LABELS = {
-  xs: "XS",
-  s: "S",
-  m: "M",
-  l: "L",
-  xl: "XL",
-  "2xl": "2XL",
-  "3xl": "3XL",
-  small: "S",
-  medium: "M",
-  large: "L",
-  xlarge: "XL",
-};
-
-const NAV_HOLD_PREV = [
-  " <-          ",
-  "             ",
-  "             ",
-].join("\n");
-
-const NAV_HOLD_NEXT = [
-  "          -> ",
-  "             ",
-  "             ",
-].join("\n");
-
-const NAV_CLIMBER_PREV_REST = [
-  "         o   ",
-  "        <|>  ",
-  "        / \\  ",
-].join("\n");
-
-const NAV_CLIMBER_PREV_DYNO = [
-  "   \\o        ",
-  "    |\\       ",
-  "    <\\       ",
-].join("\n");
-
-const NAV_CLIMBER_NEXT_REST = [
-  "   o         ",
-  "  <|>        ",
-  "  / \\        ",
-].join("\n");
-
-const NAV_CLIMBER_NEXT_DYNO = [
-  "        o/   ",
-  "       /|    ",
-  "       />    ",
-].join("\n");
-
-function resolveSizeOptions(itemSizes) {
-  if (!Array.isArray(itemSizes) || itemSizes.length === 0) {
-    return DEFAULT_SIZES;
-  }
-  return itemSizes.map((raw) => {
-    const key = String(raw).toLowerCase();
-    return {
-      value: key,
-      label: SIZE_LABELS[key] || String(raw),
-    };
-  });
-}
-
-function findHandleMatch(text) {
-  const match = String(text || "").match(/@([a-z0-9._]+)/i);
-  if (!match || match.index === undefined) return null;
-  const handle = match[1].replace(/\.+$/, "");
-  if (!handle) return null;
-  const tag = `@${handle}`;
-  return {
-    handle,
-    tag,
-    index: match.index,
-    href: `https://www.instagram.com/${handle}/`,
-  };
-}
-
-function splitCreditLink(label, href) {
-  if (!href) return { prefix: label, linkText: "", suffix: "", href: null };
-  const handleMatch = findHandleMatch(label);
-  if (handleMatch) {
-    return {
-      prefix: label.slice(0, handleMatch.index),
-      linkText: handleMatch.tag,
-      suffix: label.slice(handleMatch.index + handleMatch.tag.length),
-      href,
-    };
-  }
-  return { prefix: "", linkText: label, suffix: "", href };
-}
-
-function resolveArtCredit(artCredit) {
-  if (!artCredit) return null;
-  if (typeof artCredit === "string") {
-    const trimmed = artCredit.trim();
-    if (!trimmed) return null;
-    const label = /^art\s+by\b|^designed?\s+by\b|^photo\s+by\b|^by\b/i.test(trimmed)
-      ? trimmed
-      : `designed by ${trimmed}`;
-    const href = findHandleMatch(label)?.href || null;
-    return splitCreditLink(label, href);
-  }
-  if (typeof artCredit === "object") {
-    const raw = (artCredit.label || artCredit.text || artCredit.handle || "").trim();
-    if (!raw) return null;
-    const label = /^art\s+by\b|^designed?\s+by\b|^photo\s+by\b|^by\b/i.test(raw)
-      ? raw
-      : `designed by ${raw}`;
-    const hasExplicitHref = "href" in artCredit;
-    const href = hasExplicitHref
-      ? artCredit.href || null
-      : findHandleMatch(
-          artCredit.handle ? `@${artCredit.handle.replace(/^@/, "")}` : label
-        )?.href || null;
-    return splitCreditLink(label, href);
-  }
-  return null;
-}
-
-function renderLinkedSegment(text, keyPrefix, linkClassName) {
-  const parts = String(text || "").split(/(https?:\/\/[^\s]+)/g);
-  return parts.map((part, idx) => {
-    if (/^https?:\/\//.test(part)) {
-      const cleaned = part.replace(/[.,!?;:)]+$/, "");
-      const displayLabel = cleaned.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-      const trailing = part.slice(cleaned.length);
-      return (
-        <span key={`${keyPrefix}-url-${idx}`}>
-          <a
-            href={cleaned}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={linkClassName}
-          >
-            {displayLabel}
-          </a>
-          {trailing}
-        </span>
-      );
-    }
-    return part;
-  });
-}
-
-function renderLinkedText(text, linkClassName) {
-  const parts = String(text || "").split(/(\*[^*\n][^*]*\*)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
-      return (
-        <em key={`em-${idx}`}>
-          {renderLinkedSegment(part.slice(1, -1), `em-${idx}`, linkClassName)}
-        </em>
-      );
-    }
-    return renderLinkedSegment(part, `seg-${idx}`, linkClassName);
-  });
-}
 
 // Spring physics constants for snapping between desktop shirt images
 const SPRING_STIFFNESS = 150;
 const SPRING_DAMPING = 22;
 const WHEEL_STEP_THRESHOLD = 24;
 const WHEEL_LOCK_MS = 280;
+
+const emptySubscribe = () => () => {};
+
+let photoSwipeLightboxPromise = null;
+function loadPhotoSwipeLightbox() {
+  if (!photoSwipeLightboxPromise) {
+    photoSwipeLightboxPromise = import("photoswipe/lightbox").then(
+      (mod) => mod.default
+    );
+  }
+  return photoSwipeLightboxPromise;
+}
 
 /**
  * Cav Empt-inspired product detail view styled in the main shop's starry ASCII theme.
@@ -236,14 +102,26 @@ export default function ShopItem({
     setPreferredSize,
   } = useCart();
 
+  const isMobile = useMediaQuery("(max-width: 850px)");
+  const isTouchDevice = useMediaQuery(MOBILE_MEDIA_QUERY);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const showMobileGallery = !mounted || isMobile;
+  const showDesktopGallery = !mounted || !isMobile;
+
   const sizeOptions = useMemo(() => {
     const baseOptions = resolveSizeOptions(activeSizes);
     return baseOptions.map((opt) => {
-      const skuKey = activeStyleId
-        ? `${item.slug}::${activeStyleId}::${opt.value}`
-        : `${item.slug}::${opt.value}`;
+      const skuKey = buildCartItemKey(item.slug, opt.value, activeStyleId);
       const hasLiveStock =
         liveStock && typeof liveStock[skuKey] === "number";
+      const matched = activePrintfulVariants?.find(
+        (v) => String(v.size || "").toLowerCase() === opt.value
+      );
+      const syncVariantId = matched?.syncVariantId || null;
 
       if (hasLiveStock || activeSizeStock) {
         const rawStock = hasLiveStock
@@ -254,21 +132,25 @@ export default function ShopItem({
           ...opt,
           available: styleAvailable && stock > 0,
           maxStock: stock,
+          syncVariantId,
         };
       }
       if (activePrintfulVariants) {
-        const matched = activePrintfulVariants.find(
-          (v) => String(v.size || "").toLowerCase() === opt.value
-        );
         return {
           ...opt,
           available:
             styleAvailable &&
             (matched ? matched.availabilityStatus === "active" : true),
           maxStock: null,
+          syncVariantId,
         };
       }
-      return { ...opt, available: styleAvailable, maxStock: null };
+      return {
+        ...opt,
+        available: styleAvailable,
+        maxStock: null,
+        syncVariantId: null,
+      };
     });
   }, [
     activeSizes,
@@ -294,9 +176,7 @@ export default function ShopItem({
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [justAdded, setJustAdded] = useState(false);
 
-  const currentCartKey = activeStyleId
-    ? `${item.slug}::${activeStyleId}::${activeSize}`
-    : `${item.slug}::${activeSize}`;
+  const currentCartKey = buildCartItemKey(item.slug, activeSize, activeStyleId);
   const inCartQty =
     cartItems.find((entry) => entry.key === currentCartKey)?.quantity || 0;
   const isAtStockCap =
@@ -309,8 +189,16 @@ export default function ShopItem({
   const imageRefs = useRef([]);
   const mobileTrackRef = useRef(null);
   const lightboxRef = useRef(null);
+  const lightboxDataSourceRef = useRef(null);
+  const isMountedRef = useRef(true);
   const activeIndexRef = useRef(0);
   const addedTimerRef = useRef(null);
+  const desktopMetricsRef = useRef({
+    centers: [],
+    centeredTops: [],
+    clientHeight: 0,
+    maxScroll: 0,
+  });
 
   // Spring scroll state for the desktop image column
   const scrollStateRef = useRef({
@@ -340,7 +228,7 @@ export default function ShopItem({
   const dataSource = useMemo(
     () =>
       activeImages.map((img) => ({
-        src: img.pswpSrc || img.href || img.src,
+        src: img.href || img.src,
         msrc: img.shopSrc || img.src,
         width: img.width || 1536,
         height: img.height || 1536,
@@ -350,48 +238,114 @@ export default function ShopItem({
   );
 
   useEffect(() => {
-    const lightbox = new PhotoSwipeLightbox({
-      dataSource,
-      pswpModule: () => import("photoswipe"),
-      bgOpacity: 0.92,
-    });
-    lightbox.init();
-    lightboxRef.current = lightbox;
-
+    isMountedRef.current = true;
     return () => {
-      lightbox.destroy();
+      isMountedRef.current = false;
+      lightboxRef.current?.destroy();
       lightboxRef.current = null;
+      lightboxDataSourceRef.current = null;
     };
-  }, [dataSource]);
-
-  const openLightbox = useCallback((index) => {
-    lightboxRef.current?.loadAndOpen(index);
   }, []);
 
-  const syncActiveDesktopImage = useCallback(() => {
+  useEffect(() => {
+    if (lightboxRef.current && lightboxDataSourceRef.current !== dataSource) {
+      lightboxRef.current.destroy();
+      lightboxRef.current = null;
+      lightboxDataSourceRef.current = null;
+    }
+  }, [dataSource]);
+
+  const openLightbox = useCallback(
+    async (index) => {
+      if (
+        lightboxRef.current &&
+        lightboxDataSourceRef.current === dataSource
+      ) {
+        lightboxRef.current.loadAndOpen(index);
+        return;
+      }
+      const PhotoSwipeLightbox = await loadPhotoSwipeLightbox();
+      if (!isMountedRef.current) return;
+      if (lightboxRef.current) {
+        lightboxRef.current.destroy();
+      }
+      const lightbox = new PhotoSwipeLightbox({
+        dataSource,
+        pswpModule: () => import("photoswipe"),
+        bgOpacity: 0.92,
+      });
+      lightbox.init();
+      lightboxRef.current = lightbox;
+      lightboxDataSourceRef.current = dataSource;
+      lightbox.loadAndOpen(index);
+    },
+    [dataSource]
+  );
+
+  const measureDesktopGallery = useCallback(() => {
     const track = desktopTrackRef.current;
     if (!track) return;
 
-    const viewportCenter = track.scrollTop + track.clientHeight / 2;
-    let closestIdx = 0;
-    let closestDist = Infinity;
+    const clientHeight = track.clientHeight;
+    const maxScroll = Math.max(0, track.scrollHeight - clientHeight);
+    const centers = [];
+    const centeredTops = [];
 
     for (let i = 0; i < imageRefs.current.length; i++) {
       const el = imageRefs.current[i];
       if (!el) continue;
-      const elCenter = el.offsetTop + el.offsetHeight / 2;
-      const dist = Math.abs(elCenter - viewportCenter);
-      if (dist < closestDist) {
-        closestDist = dist;
-        closestIdx = i;
-      }
+      const top = el.offsetTop;
+      const height = el.offsetHeight;
+      centers.push({ index: i, center: top + height / 2 });
+      centeredTops[i] = Math.max(
+        0,
+        Math.min(maxScroll, top - (clientHeight - height) / 2)
+      );
     }
 
-    if (closestIdx !== activeIndexRef.current) {
-      activeIndexRef.current = closestIdx;
-      setActiveImageIndex(closestIdx);
-    }
+    desktopMetricsRef.current = {
+      centers,
+      centeredTops,
+      clientHeight,
+      maxScroll,
+    };
   }, []);
+
+  const syncActiveDesktopImage = useCallback(
+    (scrollTopOverride) => {
+      const track = desktopTrackRef.current;
+      if (!track) return;
+
+      let metrics = desktopMetricsRef.current;
+      if (metrics.centers.length === 0) {
+        measureDesktopGallery();
+        metrics = desktopMetricsRef.current;
+      }
+
+      const scrollTop =
+        typeof scrollTopOverride === "number"
+          ? scrollTopOverride
+          : track.scrollTop;
+      const viewportCenter = scrollTop + metrics.clientHeight / 2;
+      let closestIdx = 0;
+      let closestDist = Infinity;
+
+      for (let i = 0; i < metrics.centers.length; i++) {
+        const entry = metrics.centers[i];
+        const dist = Math.abs(entry.center - viewportCenter);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestIdx = entry.index;
+        }
+      }
+
+      if (closestIdx !== activeIndexRef.current) {
+        activeIndexRef.current = closestIdx;
+        setActiveImageIndex(closestIdx);
+      }
+    },
+    [measureDesktopGallery]
+  );
 
   const startInertiaLoop = useCallback(() => {
     const state = scrollStateRef.current;
@@ -400,6 +354,10 @@ export default function ShopItem({
     const track = desktopTrackRef.current;
     if (!track) return;
 
+    if (desktopMetricsRef.current.centers.length === 0) {
+      measureDesktopGallery();
+    }
+
     state.running = true;
     state.lastTime = performance.now();
 
@@ -407,7 +365,7 @@ export default function ShopItem({
       const dt = Math.min(0.032, Math.max(0.001, (now - state.lastTime) / 1000));
       state.lastTime = now;
 
-      const maxScroll = Math.max(0, track.scrollHeight - track.clientHeight);
+      const { maxScroll } = desktopMetricsRef.current;
       state.targetY = Math.max(0, Math.min(maxScroll, state.targetY));
 
       const displacement = state.targetY - state.currentY;
@@ -431,29 +389,32 @@ export default function ShopItem({
         state.currentY = state.targetY;
         state.velocity = 0;
         track.scrollTop = state.currentY;
-        syncActiveDesktopImage();
+        syncActiveDesktopImage(state.currentY);
         state.running = false;
         state.rafId = null;
         return;
       }
 
       track.scrollTop = state.currentY;
-      syncActiveDesktopImage();
+      syncActiveDesktopImage(state.currentY);
       state.rafId = requestAnimationFrame(step);
     };
 
     state.rafId = requestAnimationFrame(step);
-  }, [syncActiveDesktopImage]);
+  }, [measureDesktopGallery, syncActiveDesktopImage]);
 
   const scrollToDesktopImage = useCallback(
     (index) => {
       const track = desktopTrackRef.current;
-      const el = imageRefs.current[index];
-      if (!track || !el) return;
+      if (!track || !imageRefs.current[index]) return;
 
-      const maxScroll = Math.max(0, track.scrollHeight - track.clientHeight);
-      const centeredTop =
-        el.offsetTop - (track.clientHeight - el.offsetHeight) / 2;
+      let metrics = desktopMetricsRef.current;
+      if (metrics.centeredTops[index] === undefined) {
+        measureDesktopGallery();
+        metrics = desktopMetricsRef.current;
+      }
+
+      const centeredTop = metrics.centeredTops[index] ?? 0;
 
       const state = scrollStateRef.current;
       if (!state.running) {
@@ -461,16 +422,29 @@ export default function ShopItem({
         state.velocity = 0;
       }
       state.targetIndex = index;
-      state.targetY = Math.max(0, Math.min(maxScroll, centeredTop));
+      state.targetY = Math.max(0, Math.min(metrics.maxScroll, centeredTop));
       startInertiaLoop();
     },
-    [startInertiaLoop]
+    [measureDesktopGallery, startInertiaLoop]
   );
 
   // Per-click / per-swipe spring-animated image snapping on the desktop shirt column
   useEffect(() => {
+    if (!mounted || isMobile) return;
     const track = desktopTrackRef.current;
-    if (!track || activeImages.length <= 1) return;
+    if (!track) return;
+
+    measureDesktopGallery();
+    const handleResize = () => {
+      measureDesktopGallery();
+    };
+    window.addEventListener("resize", handleResize);
+
+    if (activeImages.length <= 1) {
+      return () => {
+        window.removeEventListener("resize", handleResize);
+      };
+    }
 
     const state = scrollStateRef.current;
     state.currentY = track.scrollTop;
@@ -485,7 +459,7 @@ export default function ShopItem({
       if (event.deltaMode === 1) {
         delta *= 32;
       } else if (event.deltaMode === 2) {
-        delta *= track.clientHeight;
+        delta *= desktopMetricsRef.current.clientHeight || track.clientHeight;
       }
       if (delta === 0) return;
 
@@ -541,10 +515,11 @@ export default function ShopItem({
 
     const handleNativeScroll = () => {
       if (!state.running) {
-        state.currentY = track.scrollTop;
-        state.targetY = track.scrollTop;
+        const scrollTop = track.scrollTop;
+        state.currentY = scrollTop;
+        state.targetY = scrollTop;
         state.velocity = 0;
-        syncActiveDesktopImage();
+        syncActiveDesktopImage(scrollTop);
         state.targetIndex = activeIndexRef.current;
       }
     };
@@ -553,6 +528,7 @@ export default function ShopItem({
     track.addEventListener("scroll", handleNativeScroll, { passive: true });
 
     return () => {
+      window.removeEventListener("resize", handleResize);
       track.removeEventListener("wheel", handleWheel);
       track.removeEventListener("scroll", handleNativeScroll);
       if (state.rafId !== null) {
@@ -562,7 +538,15 @@ export default function ShopItem({
       state.running = false;
       state.velocity = 0;
     };
-  }, [activeImages.length, scrollToDesktopImage, syncActiveDesktopImage]);
+  }, [
+    mounted,
+    isMobile,
+    activeStyleId,
+    activeImages.length,
+    measureDesktopGallery,
+    scrollToDesktopImage,
+    syncActiveDesktopImage,
+  ]);
 
   const handleSelectStyle = (nextStyleId) => {
     if (nextStyleId === activeStyleId) return;
@@ -570,6 +554,12 @@ export default function ShopItem({
     activeIndexRef.current = 0;
     setActiveImageIndex(0);
     imageRefs.current = [];
+    desktopMetricsRef.current = {
+      centers: [],
+      centeredTops: [],
+      clientHeight: 0,
+      maxScroll: 0,
+    };
     const state = scrollStateRef.current;
     if (state.rafId !== null) {
       cancelAnimationFrame(state.rafId);
@@ -619,6 +609,7 @@ export default function ShopItem({
   // Handle touch scrolling inside the description box directly so mobile browsers
   // (especially Firefox on Android) don't expand their dynamic address bar mid-scroll.
   useEffect(() => {
+    if (!isTouchDevice) return;
     const el = descriptionScrollRef.current;
     if (!el) return;
 
@@ -634,6 +625,8 @@ export default function ShopItem({
     let velocity = 0; // px per ms (positive = scrolling down)
     let isDragging = false;
     let inertiaRafId = null;
+    let cachedMaxScroll = 0;
+    let currentScrollTop = 0;
 
     const stopInertia = () => {
       if (inertiaRafId !== null) {
@@ -645,27 +638,29 @@ export default function ShopItem({
     const startInertia = () => {
       stopInertia();
       if (Math.abs(velocity) < MIN_VELOCITY) return;
-      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-      if (maxScroll <= 0) return;
+      if (cachedMaxScroll <= 0) return;
 
       let prevTime = performance.now();
       const step = (now) => {
         const dt = Math.min(32, Math.max(1, now - prevTime));
         prevTime = now;
 
-        const nextTop = el.scrollTop + velocity * dt;
+        const nextTop = currentScrollTop + velocity * dt;
         if (nextTop <= 0) {
+          currentScrollTop = 0;
           el.scrollTop = 0;
           inertiaRafId = null;
           return;
         }
-        if (nextTop >= maxScroll) {
-          el.scrollTop = maxScroll;
+        if (nextTop >= cachedMaxScroll) {
+          currentScrollTop = cachedMaxScroll;
+          el.scrollTop = cachedMaxScroll;
           inertiaRafId = null;
           return;
         }
 
-        el.scrollTop = nextTop;
+        currentScrollTop = nextTop;
+        el.scrollTop = currentScrollTop;
         velocity *= Math.pow(DECEL_PER_16MS, dt / 16);
 
         if (Math.abs(velocity) < MIN_VELOCITY) {
@@ -689,6 +684,8 @@ export default function ShopItem({
       lastTime = performance.now();
       velocity = 0;
       isDragging = false;
+      cachedMaxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      currentScrollTop = el.scrollTop;
     };
 
     const handleTouchMove = (event) => {
@@ -730,10 +727,12 @@ export default function ShopItem({
       lastY = touch.clientY;
       lastTime = now;
 
-      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-      if (maxScroll > 0) {
-        const nextTop = Math.max(0, Math.min(maxScroll, el.scrollTop - stepDy));
-        el.scrollTop = nextTop;
+      if (cachedMaxScroll > 0) {
+        currentScrollTop = Math.max(
+          0,
+          Math.min(cachedMaxScroll, currentScrollTop - stepDy)
+        );
+        el.scrollTop = currentScrollTop;
         const instantVel = -stepDy / dt;
         velocity = velocity * 0.45 + instantVel * 0.55;
       }
@@ -772,7 +771,7 @@ export default function ShopItem({
       el.removeEventListener("touchend", handleTouchEnd);
       el.removeEventListener("touchcancel", handleTouchEnd);
     };
-  }, []);
+  }, [isTouchDevice]);
 
   useEffect(() => {
     return () => {
@@ -785,9 +784,6 @@ export default function ShopItem({
   const handleAddToCart = () => {
     if (!isAvailable || !activeSizeOption.available || isAtStockCap) return;
     const selectedOption = activeSizeOption;
-    const matchedPrintfulVariant = activePrintfulVariants?.find(
-      (v) => String(v.size || "").toLowerCase() === selectedOption.value
-    );
 
     addItem({
       slug: item.slug,
@@ -800,7 +796,7 @@ export default function ShopItem({
       image: activeImages[0]?.shopSrc || activeImages[0]?.src || "",
       quantity: 1,
       maxQuantity: selectedOption.maxStock,
-      printfulSyncVariantId: matchedPrintfulVariant?.syncVariantId || null,
+      printfulSyncVariantId: selectedOption.syncVariantId || null,
     });
 
     setJustAdded(true);
@@ -815,6 +811,14 @@ export default function ShopItem({
   const artCredit = useMemo(
     () => resolveArtCredit(item.artCredit),
     [item.artCredit]
+  );
+
+  const linkedDescription = useMemo(
+    () =>
+      item.description
+        ? renderLinkedText(item.description, styles.descriptionLink)
+        : null,
+    [item.description]
   );
 
   const counterLabel = `${String(itemIndex + 1).padStart(2, "0")} / ${String(
@@ -835,8 +839,8 @@ export default function ShopItem({
         <div className={styles.ambientAuraAnchor}>
           <AsciiAura
             active
-            cols={58}
-            rows={38}
+            cols={isMobile ? 40 : 58}
+            rows={isMobile ? 28 : 38}
             seed={itemIndex * 1.37}
             color={resolvedPalette.ascii}
             className={styles.ambientAura}
@@ -847,147 +851,151 @@ export default function ShopItem({
       <SiteHeader fixed mobileGlass showCart />
 
       <main className={styles.productDetail}>
-        {/* Mobile swipeable gallery */}
-        <div className={styles.mobileGallery}>
-          <div
-            ref={mobileTrackRef}
-            className={styles.mobileTrack}
-            onScroll={handleMobileScroll}
-          >
-            {activeImages.map((img, index) => (
-              <div
-                key={`mobile-${activeStyleId || "base"}-${img.src}-${index}`}
-                className={styles.mobileSlide}
-              >
-                <button
-                  type="button"
-                  className={styles.imageTrigger}
-                  onClick={() => openLightbox(index)}
-                  aria-label={`Zoom ${img.alt || item.title}`}
-                >
-                  <Image
-                    src={img.src}
-                    alt={img.alt || item.title}
-                    width={img.width || 1536}
-                    height={img.height || 1536}
-                    loading={index === 0 ? "eager" : undefined}
-                    className={styles.mobileImage}
-                  />
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {activeImages.length > 1 && (
-            <>
-              {activeImageIndex > 0 && (
-                <button
-                  type="button"
-                  className={`${styles.mobileArrow} ${styles.mobileArrowPrev}`}
-                  onClick={() => scrollToMobileSlide(activeImageIndex - 1)}
-                  aria-label="Previous image"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="17"
-                    height="30"
-                    fill="none"
-                    viewBox="0 0 17 30"
-                  >
-                    <path d="M14 3 2 15l12 12" />
-                  </svg>
-                </button>
-              )}
-              {activeImageIndex < activeImages.length - 1 && (
-                <button
-                  type="button"
-                  className={`${styles.mobileArrow} ${styles.mobileArrowNext}`}
-                  onClick={() => scrollToMobileSlide(activeImageIndex + 1)}
-                  aria-label="Next image"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="17"
-                    height="30"
-                    fill="none"
-                    viewBox="0 0 17 30"
-                  >
-                    <path d="m3 27 12-12L3 3" />
-                  </svg>
-                </button>
-              )}
-
-              <div className={styles.mobileDots} aria-label="Image views">
-                {activeImages.map((img, index) => (
-                  <button
-                    key={`dot-${activeStyleId || "base"}-${img.src}-${index}`}
-                    type="button"
-                    className={`${styles.mobileDot} ${
-                      activeImageIndex === index ? styles.mobileDotActive : ""
-                    }`}
-                    onClick={() => scrollToMobileSlide(index)}
-                    aria-label={`View image ${index + 1}`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Desktop independently smooth-scrollable shirt image stack */}
-        <div className={styles.desktopGallery}>
-          <div ref={desktopTrackRef} className={styles.images}>
-            {activeImages.map((img, index) => (
-              <div
-                key={`desktop-${activeStyleId || "base"}-${img.src}-${index}`}
-                ref={(el) => {
-                  imageRefs.current[index] = el;
-                }}
-                className={styles.imageWrapper}
-              >
-                <button
-                  type="button"
-                  className={styles.imageTrigger}
-                  onClick={() => openLightbox(index)}
-                  aria-label={`Zoom ${img.alt || item.title}`}
-                >
-                  <Image
-                    src={img.src}
-                    alt={img.alt || item.title}
-                    width={img.width || 1536}
-                    height={img.height || 1536}
-                    loading={index === 0 ? "eager" : undefined}
-                    className={styles.productImage}
-                  />
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {activeImages.length > 1 && (
-            <div className={styles.thumbnails} aria-label="Product thumbnails">
+        {/* Mobile swipeable gallery (unmounted on desktop after hydration) */}
+        {showMobileGallery && (
+          <div className={styles.mobileGallery}>
+            <div
+              ref={mobileTrackRef}
+              className={styles.mobileTrack}
+              onScroll={handleMobileScroll}
+            >
               {activeImages.map((img, index) => (
-                <button
-                  key={`thumb-${activeStyleId || "base"}-${img.src}-${index}`}
-                  type="button"
-                  className={`${styles.thumbnailBtn} ${
-                    activeImageIndex === index ? styles.thumbnailActive : ""
-                  }`}
-                  onClick={() => scrollToDesktopImage(index)}
-                  aria-label={`Show image ${index + 1}`}
-                  aria-current={activeImageIndex === index ? "true" : undefined}
+                <div
+                  key={`mobile-${activeStyleId || "base"}-${img.src}-${index}`}
+                  className={styles.mobileSlide}
                 >
-                  <Image
-                    src={img.shopSrc || img.src}
-                    alt={img.alt || item.title}
-                    width={img.width || 768}
-                    height={img.height || 768}
-                  />
-                </button>
+                  <button
+                    type="button"
+                    className={styles.imageTrigger}
+                    onClick={() => openLightbox(index)}
+                    aria-label={`Zoom ${img.alt || item.title}`}
+                  >
+                    <Image
+                      src={img.shopSrc || img.src}
+                      alt={img.alt || item.title}
+                      width={img.width || 768}
+                      height={img.height || 768}
+                      loading={index === 0 ? "eager" : undefined}
+                      className={styles.mobileImage}
+                    />
+                  </button>
+                </div>
               ))}
             </div>
-          )}
-        </div>
+
+            {activeImages.length > 1 && (
+              <>
+                {activeImageIndex > 0 && (
+                  <button
+                    type="button"
+                    className={`${styles.mobileArrow} ${styles.mobileArrowPrev}`}
+                    onClick={() => scrollToMobileSlide(activeImageIndex - 1)}
+                    aria-label="Previous image"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="17"
+                      height="30"
+                      fill="none"
+                      viewBox="0 0 17 30"
+                    >
+                      <path d="M14 3 2 15l12 12" />
+                    </svg>
+                  </button>
+                )}
+                {activeImageIndex < activeImages.length - 1 && (
+                  <button
+                    type="button"
+                    className={`${styles.mobileArrow} ${styles.mobileArrowNext}`}
+                    onClick={() => scrollToMobileSlide(activeImageIndex + 1)}
+                    aria-label="Next image"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="17"
+                      height="30"
+                      fill="none"
+                      viewBox="0 0 17 30"
+                    >
+                      <path d="m3 27 12-12L3 3" />
+                    </svg>
+                  </button>
+                )}
+
+                <div className={styles.mobileDots} aria-label="Image views">
+                  {activeImages.map((img, index) => (
+                    <button
+                      key={`dot-${activeStyleId || "base"}-${img.src}-${index}`}
+                      type="button"
+                      className={`${styles.mobileDot} ${
+                        activeImageIndex === index ? styles.mobileDotActive : ""
+                      }`}
+                      onClick={() => scrollToMobileSlide(index)}
+                      aria-label={`View image ${index + 1}`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Desktop independently smooth-scrollable shirt image stack (unmounted on mobile after hydration) */}
+        {showDesktopGallery && (
+          <div className={styles.desktopGallery}>
+            <div ref={desktopTrackRef} className={styles.images}>
+              {activeImages.map((img, index) => (
+                <div
+                  key={`desktop-${activeStyleId || "base"}-${img.src}-${index}`}
+                  ref={(el) => {
+                    imageRefs.current[index] = el;
+                  }}
+                  className={styles.imageWrapper}
+                >
+                  <button
+                    type="button"
+                    className={styles.imageTrigger}
+                    onClick={() => openLightbox(index)}
+                    aria-label={`Zoom ${img.alt || item.title}`}
+                  >
+                    <Image
+                      src={img.src}
+                      alt={img.alt || item.title}
+                      width={img.width || 1536}
+                      height={img.height || 1536}
+                      loading={index === 0 ? "eager" : undefined}
+                      className={styles.productImage}
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {activeImages.length > 1 && (
+              <div className={styles.thumbnails} aria-label="Product thumbnails">
+                {activeImages.map((img, index) => (
+                  <button
+                    key={`thumb-${activeStyleId || "base"}-${img.src}-${index}`}
+                    type="button"
+                    className={`${styles.thumbnailBtn} ${
+                      activeImageIndex === index ? styles.thumbnailActive : ""
+                    }`}
+                    onClick={() => scrollToDesktopImage(index)}
+                    aria-label={`Show image ${index + 1}`}
+                    aria-current={activeImageIndex === index ? "true" : undefined}
+                  >
+                    <Image
+                      src={img.shopSrc || img.src}
+                      alt={img.alt || item.title}
+                      width={img.width || 768}
+                      height={img.height || 768}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Static vertically centered Cav Empt-style info panel */}
         <div className={styles.infoPanelStage}>
@@ -1001,7 +1009,7 @@ export default function ShopItem({
               ref={descriptionScrollRef}
               className={styles.descriptionScroll}
             >
-              {(item.descriptionLink?.href || item.description) && (
+              {(item.descriptionLink?.href || linkedDescription) && (
                 <div className={styles.description}>
                   {item.descriptionLink?.href && (
                     <a
@@ -1013,13 +1021,8 @@ export default function ShopItem({
                       {item.descriptionLink.label || item.descriptionLink.href}
                     </a>
                   )}
-                  {item.description && (
-                    <p className={styles.descriptionText}>
-                      {renderLinkedText(
-                        item.description,
-                        styles.descriptionLink
-                      )}
-                    </p>
+                  {linkedDescription && (
+                    <p className={styles.descriptionText}>{linkedDescription}</p>
                   )}
                 </div>
               )}

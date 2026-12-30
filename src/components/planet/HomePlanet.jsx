@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -9,6 +9,12 @@ import {
   PLANET_SCENERY_PROPS,
   createSeededRandom,
 } from "@/config/planet";
+import { wrapAngle } from "@/lib/math";
+// Test climbing landmarks (uncomment alongside PLANET_SPOTS entries in config/planet.js):
+// import {
+//   MoonBoard2016Landmark,
+//   RedSeaBoulderLandmark,
+// } from "./ClimbingLandmarks";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -145,109 +151,223 @@ function getSurfaceTransform(direction, heightOffset = 0, spin = 0) {
   return { position, quaternion: quat };
 }
 
+const IDENTITY_QUAT = new THREE.Quaternion();
+
 /**
- * Hydrates shared deterministic scenery props with Three.js surface transforms.
+ * Hydrates shared deterministic scenery props with Three.js surface transforms
+ * and groups them into InstancedMesh batches by shared geometry/material.
  */
-function buildSceneryProps() {
-  return PLANET_SCENERY_PROPS.map((prop) => {
+function buildSceneryBatches() {
+  const groups = {
+    lollipopTree: [],
+    pineTree: [],
+    miniBoulder: [],
+    mushroomCluster: [],
+  };
+
+  for (let i = 0; i < PLANET_SCENERY_PROPS.length; i++) {
+    const prop = PLANET_SCENERY_PROPS[i];
+    const bucket = groups[prop.type];
+    if (!bucket) continue;
     const { position, quaternion } = getSurfaceTransform(
       prop.direction,
       -0.04,
       prop.spin
     );
-    return {
-      ...prop,
-      position,
-      quaternion,
-    };
-  });
+    bucket.push({ ...prop, position, quaternion });
+  }
+
+  const meshes = [];
+  const geometries = [];
+  const materials = [];
+
+  const parentMatrix = new THREE.Matrix4();
+  const localMatrix = new THREE.Matrix4();
+  const finalMatrix = new THREE.Matrix4();
+  const parentScale = new THREE.Vector3();
+  const localPos = new THREE.Vector3();
+  const localScale = new THREE.Vector3();
+  const tmpColor = new THREE.Color();
+
+  const setParentMatrix = (prop) => {
+    parentScale.setScalar(prop.scale);
+    parentMatrix.compose(prop.position, prop.quaternion, parentScale);
+  };
+
+  const setInstance = (mesh, index, lx, ly, lz, sx, sy, sz, colorHex) => {
+    localPos.set(lx, ly, lz);
+    localScale.set(sx, sy, sz);
+    localMatrix.compose(localPos, IDENTITY_QUAT, localScale);
+    finalMatrix.multiplyMatrices(parentMatrix, localMatrix);
+    mesh.setMatrixAt(index, finalMatrix);
+    if (colorHex) {
+      tmpColor.set(colorHex);
+      mesh.setColorAt(index, tmpColor);
+    }
+  };
+
+  const finalizeMesh = (mesh, castShadow) => {
+    mesh.castShadow = castShadow;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    meshes.push(mesh);
+  };
+
+  // 1. Lollipop trees: trunks + colored canopies
+  const lollipops = groups.lollipopTree;
+  if (lollipops.length > 0) {
+    const trunkGeo = new THREE.CylinderGeometry(0.055, 0.085, 0.44, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: "#8b5a34",
+      roughness: 0.85,
+    });
+    const canopyGeo = new THREE.IcosahedronGeometry(0.28, 1);
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: "#ffffff",
+      roughness: 0.62,
+      flatShading: true,
+    });
+    geometries.push(trunkGeo, canopyGeo);
+    materials.push(trunkMat, canopyMat);
+
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, lollipops.length);
+    const canopyMesh = new THREE.InstancedMesh(canopyGeo, canopyMat, lollipops.length);
+    for (let i = 0; i < lollipops.length; i++) {
+      const prop = lollipops[i];
+      setParentMatrix(prop);
+      setInstance(trunkMesh, i, 0, 0.22, 0, 1, 1, 1, null);
+      setInstance(canopyMesh, i, 0, 0.56, 0, 1, 1, 1, prop.color);
+    }
+    finalizeMesh(trunkMesh, true);
+    finalizeMesh(canopyMesh, true);
+  }
+
+  // 2. Pine trees: trunks + lower & upper colored cones
+  const pines = groups.pineTree;
+  if (pines.length > 0) {
+    const trunkGeo = new THREE.CylinderGeometry(0.05, 0.075, 0.28, 7);
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: "#7d4f2c",
+      roughness: 0.85,
+    });
+    const lowerConeGeo = new THREE.ConeGeometry(0.26, 0.44, 7);
+    const upperConeGeo = new THREE.ConeGeometry(0.19, 0.36, 7);
+    const coneMat = new THREE.MeshStandardMaterial({
+      color: "#ffffff",
+      roughness: 0.65,
+      flatShading: true,
+    });
+    geometries.push(trunkGeo, lowerConeGeo, upperConeGeo);
+    materials.push(trunkMat, coneMat);
+
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, pines.length);
+    const lowerMesh = new THREE.InstancedMesh(lowerConeGeo, coneMat, pines.length);
+    const upperMesh = new THREE.InstancedMesh(upperConeGeo, coneMat, pines.length);
+    for (let i = 0; i < pines.length; i++) {
+      const prop = pines[i];
+      setParentMatrix(prop);
+      setInstance(trunkMesh, i, 0, 0.14, 0, 1, 1, 1, null);
+      setInstance(lowerMesh, i, 0, 0.42, 0, 1, 1, 1, prop.color);
+      setInstance(upperMesh, i, 0, 0.68, 0, 1, 1, 1, prop.color);
+    }
+    finalizeMesh(trunkMesh, true);
+    finalizeMesh(lowerMesh, true);
+    finalizeMesh(upperMesh, true);
+  }
+
+  // 3. Mini boulders: rocks + colorful climbing holds
+  const boulders = groups.miniBoulder;
+  if (boulders.length > 0) {
+    const rockGeo = new THREE.DodecahedronGeometry(0.22, 0);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: "#979ba6",
+      roughness: 0.82,
+      flatShading: true,
+    });
+    const holdGeo = new THREE.SphereGeometry(1, 8, 8);
+    const holdMat = new THREE.MeshStandardMaterial({
+      color: "#ffffff",
+      roughness: 0.45,
+    });
+    geometries.push(rockGeo, holdGeo);
+    materials.push(rockMat, holdMat);
+
+    const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, boulders.length);
+    const holdMesh = new THREE.InstancedMesh(holdGeo, holdMat, boulders.length * 2);
+    for (let i = 0; i < boulders.length; i++) {
+      const prop = boulders[i];
+      setParentMatrix(prop);
+      setInstance(rockMesh, i, 0, 0.13, 0, 1.15, 0.82, 0.95, null);
+      setInstance(holdMesh, i * 2, 0.14, 0.18, 0.12, 0.042, 0.042, 0.042, prop.accent);
+      setInstance(holdMesh, i * 2 + 1, -0.12, 0.24, 0.08, 0.036, 0.036, 0.036, "#f6df59");
+    }
+    finalizeMesh(rockMesh, true);
+    finalizeMesh(holdMesh, false);
+  }
+
+  // 4. Mushroom clusters: stems + colored caps (2 mushrooms per cluster)
+  const mushrooms = groups.mushroomCluster;
+  if (mushrooms.length > 0) {
+    const stemGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8);
+    const stemMat = new THREE.MeshStandardMaterial({
+      color: "#f4efe2",
+      roughness: 0.75,
+    });
+    const capGeo = new THREE.SphereGeometry(1, 10, 8);
+    const capMat = new THREE.MeshStandardMaterial({
+      color: "#ffffff",
+      roughness: 0.5,
+    });
+    geometries.push(stemGeo, capGeo);
+    materials.push(stemMat, capMat);
+
+    const stemMesh = new THREE.InstancedMesh(stemGeo, stemMat, mushrooms.length * 2);
+    const capMesh = new THREE.InstancedMesh(capGeo, capMat, mushrooms.length * 2);
+    for (let i = 0; i < mushrooms.length; i++) {
+      const prop = mushrooms[i];
+      setParentMatrix(prop);
+      setInstance(stemMesh, i * 2, 0, 0.08, 0, 1, 1, 1, null);
+      setInstance(stemMesh, i * 2 + 1, 0.12, 0.05, 0.06, 0.65, 0.625, 0.65, null);
+      setInstance(capMesh, i * 2, 0, 0.18, 0, 0.11, 0.11 * 0.65, 0.11, prop.accent);
+      setInstance(capMesh, i * 2 + 1, 0.12, 0.11, 0.06, 0.072, 0.072 * 0.65, 0.072, "#f6df59");
+    }
+    finalizeMesh(stemMesh, true);
+    finalizeMesh(capMesh, true);
+  }
+
+  return { meshes, geometries, materials };
 }
 
-function SceneryProp({ prop }) {
-  const { type, position, quaternion, scale, color, accent } = prop;
+const SceneryBatches = memo(function SceneryBatches() {
+  const batches = useMemo(() => buildSceneryBatches(), []);
+
+  useEffect(() => {
+    return () => {
+      for (let i = 0; i < batches.meshes.length; i++) {
+        batches.meshes[i].dispose();
+      }
+      for (let i = 0; i < batches.geometries.length; i++) {
+        batches.geometries[i].dispose();
+      }
+      for (let i = 0; i < batches.materials.length; i++) {
+        batches.materials[i].dispose();
+      }
+    };
+  }, [batches]);
 
   return (
-    <group position={position} quaternion={quaternion} scale={scale}>
-      {type === "lollipopTree" && (
-        <>
-          <mesh position={[0, 0.22, 0]} castShadow>
-            <cylinderGeometry args={[0.055, 0.085, 0.44, 8]} />
-            <meshStandardMaterial color="#8b5a34" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 0.56, 0]} castShadow>
-            <icosahedronGeometry args={[0.28, 1]} />
-            <meshStandardMaterial color={color} roughness={0.62} flatShading />
-          </mesh>
-        </>
-      )}
-
-      {type === "pineTree" && (
-        <>
-          <mesh position={[0, 0.14, 0]} castShadow>
-            <cylinderGeometry args={[0.05, 0.075, 0.28, 7]} />
-            <meshStandardMaterial color="#7d4f2c" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 0.42, 0]} castShadow>
-            <coneGeometry args={[0.26, 0.44, 7]} />
-            <meshStandardMaterial color={color} roughness={0.65} flatShading />
-          </mesh>
-          <mesh position={[0, 0.68, 0]} castShadow>
-            <coneGeometry args={[0.19, 0.36, 7]} />
-            <meshStandardMaterial color={color} roughness={0.65} flatShading />
-          </mesh>
-        </>
-      )}
-
-      {type === "miniBoulder" && (
-        <group>
-          <mesh position={[0, 0.13, 0]} scale={[1.15, 0.82, 0.95]} castShadow>
-            <dodecahedronGeometry args={[0.22, 0]} />
-            <meshStandardMaterial color="#979ba6" roughness={0.82} flatShading />
-          </mesh>
-          {/* Tiny colorful climbing holds! */}
-          <mesh position={[0.14, 0.18, 0.12]}>
-            <sphereGeometry args={[0.042, 8, 8]} />
-            <meshStandardMaterial color={accent} roughness={0.45} />
-          </mesh>
-          <mesh position={[-0.12, 0.24, 0.08]}>
-            <sphereGeometry args={[0.036, 8, 8]} />
-            <meshStandardMaterial color="#f6df59" roughness={0.45} />
-          </mesh>
-        </group>
-      )}
-
-      {type === "mushroomCluster" && (
-        <group>
-          <mesh position={[0, 0.08, 0]} castShadow>
-            <cylinderGeometry args={[0.035, 0.045, 0.16, 8]} />
-            <meshStandardMaterial color="#f4efe2" roughness={0.75} />
-          </mesh>
-          <mesh position={[0, 0.18, 0]} scale={[1, 0.65, 1]} castShadow>
-            <sphereGeometry args={[0.11, 10, 8]} />
-            <meshStandardMaterial color={accent} roughness={0.5} />
-          </mesh>
-          <mesh position={[0.12, 0.05, 0.06]} castShadow>
-            <cylinderGeometry args={[0.022, 0.03, 0.1, 8]} />
-            <meshStandardMaterial color="#f4efe2" roughness={0.75} />
-          </mesh>
-          <mesh position={[0.12, 0.11, 0.06]} scale={[1, 0.65, 1]} castShadow>
-            <sphereGeometry args={[0.072, 10, 8]} />
-            <meshStandardMaterial color="#f6df59" roughness={0.5} />
-          </mesh>
-        </group>
-      )}
+    <group>
+      {batches.meshes.map((mesh, idx) => (
+        <primitive key={idx} object={mesh} dispose={null} />
+      ))}
     </group>
   );
-}
+});
 
 const LANDMARK_SCALE = 2.25;
 
-function wrapAngle(angle) {
-  const twoPi = Math.PI * 2;
-  return ((((angle + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
-}
-
-function SpotLandmark({ spot, isActive, onSpotClick }) {
+const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick }) {
   const spotGroupRef = useRef(null);
   const landmarkRef = useRef(null);
   const ringRef = useRef(null);
@@ -566,6 +686,16 @@ function SpotLandmark({ spot, isActive, onSpotClick }) {
             </mesh>
           </group>
         )}
+
+        {/* Test climbing landmarks (uncomment alongside PLANET_SPOTS entries in config/planet.js):
+        {spot.kind === "moonboard" && (
+          <MoonBoard2016Landmark isActive={isActive} />
+        )}
+
+        {spot.kind === "redsea" && (
+          <RedSeaBoulderLandmark isActive={isActive} />
+        )}
+        */}
       </group>
 
       {/* Floating Katamari-style diamond beacon above the oversized landmark */}
@@ -582,27 +712,83 @@ function SpotLandmark({ spot, isActive, onSpotClick }) {
       </group>
     </group>
   );
-}
+});
+
+const CLOUD_DIRS = [
+  [0.75, 0.42, 0.5],
+  [-0.8, 0.35, -0.45],
+  [0.15, -0.78, 0.6],
+  [-0.4, -0.55, 0.72],
+  [0.52, -0.42, -0.74],
+];
+
+const CLOUD_PUFFS = [
+  { pos: [0, 0, 0], radius: 0.24 },
+  { pos: [0.2, -0.04, 0.02], radius: 0.17 },
+  { pos: [-0.2, -0.05, -0.02], radius: 0.16 },
+];
 
 /**
- * Orbiting puffy Katamari mini-clouds drifting gently above the planet.
+ * Orbiting puffy Katamari mini-clouds drifting gently above the planet,
+ * batched into a single InstancedMesh (5 clouds × 3 puffs = 15 instances).
  */
-function OrbitingClouds() {
+const OrbitingClouds = memo(function OrbitingClouds() {
   const cloudsRef = useRef(null);
 
-  const clouds = useMemo(() => {
-    const dirs = [
-      [0.75, 0.42, 0.5],
-      [-0.8, 0.35, -0.45],
-      [0.15, -0.78, 0.6],
-      [-0.4, -0.55, 0.72],
-      [0.52, -0.42, -0.74],
-    ];
-    return dirs.map((d, i) => {
-      const { position, quaternion } = getSurfaceTransform(d, 1.45 + (i % 2) * 0.22, i * 1.1);
-      return { id: i, position, quaternion, scale: 0.75 + (i % 3) * 0.14 };
+  const cloudBatch = useMemo(() => {
+    const geometry = new THREE.SphereGeometry(1, 12, 10);
+    const material = new THREE.MeshStandardMaterial({
+      color: "#ffffff",
+      roughness: 0.85,
+      transparent: true,
+      opacity: 0.86,
     });
+    const mesh = new THREE.InstancedMesh(
+      geometry,
+      material,
+      CLOUD_DIRS.length * CLOUD_PUFFS.length
+    );
+
+    const parentMatrix = new THREE.Matrix4();
+    const localMatrix = new THREE.Matrix4();
+    const finalMatrix = new THREE.Matrix4();
+    const parentScale = new THREE.Vector3();
+    const localPos = new THREE.Vector3();
+    const localScale = new THREE.Vector3();
+
+    let instanceIdx = 0;
+    for (let i = 0; i < CLOUD_DIRS.length; i++) {
+      const { position, quaternion } = getSurfaceTransform(
+        CLOUD_DIRS[i],
+        1.45 + (i % 2) * 0.22,
+        i * 1.1
+      );
+      parentScale.setScalar(0.75 + (i % 3) * 0.14);
+      parentMatrix.compose(position, quaternion, parentScale);
+
+      for (let p = 0; p < CLOUD_PUFFS.length; p++) {
+        const puff = CLOUD_PUFFS[p];
+        localPos.set(puff.pos[0], puff.pos[1], puff.pos[2]);
+        localScale.setScalar(puff.radius);
+        localMatrix.compose(localPos, IDENTITY_QUAT, localScale);
+        finalMatrix.multiplyMatrices(parentMatrix, localMatrix);
+        mesh.setMatrixAt(instanceIdx++, finalMatrix);
+      }
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+
+    return { mesh, geometry, material };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      cloudBatch.mesh.dispose();
+      cloudBatch.geometry.dispose();
+      cloudBatch.material.dispose();
+    };
+  }, [cloudBatch]);
 
   useFrame((_, delta) => {
     if (!cloudsRef.current) return;
@@ -611,47 +797,8 @@ function OrbitingClouds() {
     cloudsRef.current.rotation.x += dt * 0.025;
   });
 
-  return (
-    <group ref={cloudsRef}>
-      {clouds.map((c) => (
-        <group
-          key={c.id}
-          position={c.position}
-          quaternion={c.quaternion}
-          scale={c.scale}
-        >
-          <mesh position={[0, 0, 0]}>
-            <sphereGeometry args={[0.24, 12, 10]} />
-            <meshStandardMaterial
-              color="#ffffff"
-              roughness={0.85}
-              transparent
-              opacity={0.86}
-            />
-          </mesh>
-          <mesh position={[0.2, -0.04, 0.02]}>
-            <sphereGeometry args={[0.17, 10, 8]} />
-            <meshStandardMaterial
-              color="#ffffff"
-              roughness={0.85}
-              transparent
-              opacity={0.86}
-            />
-          </mesh>
-          <mesh position={[-0.2, -0.05, -0.02]}>
-            <sphereGeometry args={[0.16, 10, 8]} />
-            <meshStandardMaterial
-              color="#ffffff"
-              roughness={0.85}
-              transparent
-              opacity={0.86}
-            />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
+  return <primitive ref={cloudsRef} object={cloudBatch.mesh} dispose={null} />;
+});
 
 /**
  * The rotating Katamari Damacy Home Planet sphere + scenery + 3 contact spots.
@@ -662,7 +809,6 @@ export default function HomePlanet({
   onSpotClick,
 }) {
   const planetTex = useMemo(() => createPlanetTexture(), []);
-  const sceneryProps = useMemo(() => buildSceneryProps(), []);
 
   useEffect(() => {
     return () => {
@@ -695,10 +841,8 @@ export default function HomePlanet({
           />
         </mesh>
 
-        {/* Katamari scenery props */}
-        {sceneryProps.map((prop) => (
-          <SceneryProp key={prop.id} prop={prop} />
-        ))}
+        {/* Batched Katamari scenery props */}
+        <SceneryBatches />
 
         {/* Interactive planet landmarks (videos, shop, mailbox) */}
         {PLANET_SPOTS.map((spot) => (

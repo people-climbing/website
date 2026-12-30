@@ -28,24 +28,19 @@ export default function Overlay({ hash, isMobile = false, onClose }) {
   return (
     <div onClick={handleBackdropClick} className={styles.overlay}>
       {embedSrc ? (
-        <>
-          <div
-            className={styles.playerWrap}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <iframe
-              className={styles.iframe}
-              src={embedSrc}
-              title="ppl"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowFullScreen
-            />
-          </div>
-          <p className={styles.closeHint} aria-hidden="true">
-            tap outside to close
-          </p>
-        </>
+        <div
+          className={styles.playerWrap}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <iframe
+            className={styles.iframe}
+            src={embedSrc}
+            title="ppl"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        </div>
       ) : (
         <Canvas>
           <color attach="background" args={["black"]} />

@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -13,6 +14,11 @@ import { usePathname } from "next/navigation";
 import CartDrawer from "@/components/CartDrawer";
 import { usePageTransition } from "@/components/PageTransition";
 import StarryBackground from "@/components/StarryBackground";
+import {
+  buildCartItemKey,
+  parseUnitPrice,
+  resolveMaxCartQty,
+} from "@/lib/cartUtils";
 
 const STORAGE_KEY = "ppl-cart-v1";
 const SIZE_STORAGE_KEY = "ppl-selected-size-v1";
@@ -21,15 +27,41 @@ const checkoutApiUrl = process.env.NEXT_PUBLIC_CHECKOUT_API_URL
   ?.trim()
   .replace(/\/+$/, "");
 
+const STARRY_WRAPPER_STYLE = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 0,
+  background: "#000000",
+  pointerEvents: "none",
+  filter: "none",
+  textShadow: "none",
+};
+
+const STARRY_CANVAS_STYLE = {
+  width: "100%",
+  height: "100%",
+  opacity: 0.78,
+  filter: "none",
+  textShadow: "none",
+};
+
+const StaticStarryBackdrop = memo(function StaticStarryBackdrop() {
+  return (
+    <div aria-hidden="true" style={STARRY_WRAPPER_STYLE}>
+      <StarryBackground
+        style={STARRY_CANVAS_STYLE}
+        starCount={1875}
+        starFactor={6.5}
+        resolution={0.22}
+      />
+    </div>
+  );
+});
+
 const CartContext = createContext(null);
 
 export function formatMoney(amount) {
   return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
-}
-
-function parseUnitPrice(priceStr) {
-  const numeric = Number.parseFloat(String(priceStr || "").replace(/[^0-9.]/g, ""));
-  return Number.isNaN(numeric) ? 0 : numeric;
 }
 
 export function CartProvider({ children }) {
@@ -43,24 +75,50 @@ export function CartProvider({ children }) {
   const [liveStock, setLiveStock] = useState(null);
   const [preferredSize, setPreferredSize] = useState(null);
   const clearedBeforeHydrationRef = useRef(false);
+  const stockFetchedRef = useRef(false);
+  const itemsRef = useRef(items);
+  const liveStockRef = useRef(liveStock);
 
   useEffect(() => {
-    if (!checkoutApiUrl) return;
+    itemsRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    liveStockRef.current = liveStock;
+  }, [liveStock]);
+
+  const needsLiveStock = Boolean(
+    pathname &&
+      (pathname === "/shop" ||
+        pathname.startsWith("/shop/") ||
+        pathname === "/checkout" ||
+        pathname.startsWith("/checkout/"))
+  );
+
+  useEffect(() => {
+    if (!checkoutApiUrl || !needsLiveStock || stockFetchedRef.current) return;
+    stockFetchedRef.current = true;
     let cancelled = false;
+    let settled = false;
     fetch(`${checkoutApiUrl}/stock`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        settled = true;
         if (!cancelled && data?.stock && typeof data.stock === "object") {
           setLiveStock(data.stock);
         }
       })
       .catch(() => {
+        settled = true;
         // Non-fatal: falls back to static sizeStock until Worker is reachable
       });
     return () => {
       cancelled = true;
+      if (!settled) {
+        stockFetchedRef.current = false;
+      }
     };
-  }, []);
+  }, [needsLiveStock]);
 
   // Hydrate persisted cart on client mount to keep static/SSR markup deterministic
   useEffect(() => {
@@ -134,14 +192,10 @@ export function CartProvider({ children }) {
   }, []);
 
   const addItem = useCallback((entry) => {
-    const maxQty =
-      typeof entry.maxQuantity === "number" && entry.maxQuantity > 0
-        ? Math.min(10, entry.maxQuantity)
-        : 10;
+    const key = buildCartItemKey(entry.slug, entry.size, entry.style);
+    const liveCount = liveStockRef.current?.[key] ?? null;
+    const maxQty = resolveMaxCartQty(entry.maxQuantity, liveCount);
     const qty = Math.max(1, Math.min(maxQty, Number(entry.quantity) || 1));
-    const key = entry.style
-      ? `${entry.slug}::${entry.style}::${entry.size}`
-      : `${entry.slug}::${entry.size}`;
     const unitPrice =
       typeof entry.unitPrice === "number"
         ? entry.unitPrice
@@ -153,10 +207,10 @@ export function CartProvider({ children }) {
       if (existingIdx !== -1) {
         return prev.map((item, idx) => {
           if (idx !== existingIdx) return item;
-          const cap =
-            typeof entry.maxQuantity === "number" && entry.maxQuantity > 0
-              ? entry.maxQuantity
-              : item.maxQuantity ?? 10;
+          const cap = resolveMaxCartQty(
+            entry.maxQuantity ?? item.maxQuantity,
+            liveCount
+          );
           return {
             ...item,
             maxQuantity: cap,
@@ -180,10 +234,7 @@ export function CartProvider({ children }) {
           sizeLabel: entry.sizeLabel || entry.size,
           image: entry.image || "",
           quantity: qty,
-          maxQuantity:
-            typeof entry.maxQuantity === "number" && entry.maxQuantity > 0
-              ? entry.maxQuantity
-              : 10,
+          maxQuantity: maxQty,
           printfulSyncVariantId: entry.printfulSyncVariantId || null,
         },
       ];
@@ -192,15 +243,17 @@ export function CartProvider({ children }) {
 
   const updateQuantity = useCallback((key, delta) => {
     setCheckoutError(null);
+    const liveCount = liveStockRef.current?.[key] ?? null;
     setItems((prev) =>
       prev
         .map((item) => {
           if (item.key !== key) return item;
-          const cap =
-            typeof item.maxQuantity === "number" && item.maxQuantity > 0
-              ? item.maxQuantity
-              : 10;
-          return { ...item, quantity: Math.min(cap, item.quantity + delta) };
+          const cap = resolveMaxCartQty(item.maxQuantity, liveCount);
+          return {
+            ...item,
+            maxQuantity: cap,
+            quantity: Math.min(cap, item.quantity + delta),
+          };
         })
         .filter((item) => item.quantity > 0)
     );
@@ -243,7 +296,7 @@ export function CartProvider({ children }) {
         origin: window.location.origin,
         cancelUrl: window.location.href,
         uiMode,
-        items: items.map((item) => ({
+        items: itemsRef.current.map((item) => ({
           slug: item.slug,
           style: item.style || null,
           size: item.size,
@@ -262,10 +315,10 @@ export function CartProvider({ children }) {
       throw new Error(data?.error || "Checkout failed. Please try again.");
     }
     return data;
-  }, [items]);
+  }, []);
 
   const createEmbeddedCheckoutSession = useCallback(async () => {
-    if (items.length === 0) {
+    if (itemsRef.current.length === 0) {
       throw new Error("Your cart is empty.");
     }
     const data = await requestCheckoutSession("elements");
@@ -273,10 +326,10 @@ export function CartProvider({ children }) {
       throw new Error("Checkout session did not return a client secret.");
     }
     return data;
-  }, [items.length, requestCheckoutSession]);
+  }, [requestCheckoutSession]);
 
   const checkout = useCallback(async () => {
-    if (items.length === 0 || isCheckingOut) return;
+    if (itemsRef.current.length === 0 || isCheckingOut) return;
     setCheckoutError(null);
 
     // Preferred path: dark embedded checkout page inside pplclimb.ing
@@ -305,7 +358,7 @@ export function CartProvider({ children }) {
     }
 
     setCheckoutError("Checkout backend URL is not configured.");
-  }, [items, isCheckingOut, navigate, requestCheckoutSession]);
+  }, [isCheckingOut, navigate, requestCheckoutSession]);
 
   const value = useMemo(
     () => ({
@@ -352,31 +405,7 @@ export function CartProvider({ children }) {
 
   return (
     <CartContext.Provider value={value}>
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 0,
-          background: "#000000",
-          pointerEvents: "none",
-          filter: "none",
-          textShadow: "none",
-        }}
-      >
-        <StarryBackground
-          style={{
-            width: "100%",
-            height: "100%",
-            opacity: 0.78,
-            filter: "none",
-            textShadow: "none",
-          }}
-          starCount={1875}
-          starFactor={6.5}
-          resolution={0.22}
-        />
-      </div>
+      <StaticStarryBackdrop />
       {children}
       <CartDrawer />
     </CartContext.Provider>

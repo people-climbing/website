@@ -14,7 +14,7 @@ const michroma = Michroma({
 const emotionEngine = localFont({
   src: "./emotion-engine.ttf",
   variable: "--font-emotion-engine",
-  preload: false,
+  preload: true,
 });
 
 const SITE_URL = "https://pplclimb.ing";

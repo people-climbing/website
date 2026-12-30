@@ -3,7 +3,6 @@ import {
   useEffect,
   useState,
   Suspense,
-  useMemo,
   useCallback,
   useRef,
 } from "react";
@@ -24,6 +23,11 @@ import Ps2CrtEffect from "@/components/Ps2CrtEffect";
 import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
 import { useCart } from "@/components/CartProvider";
+import {
+  useDocumentHidden,
+  useEscapeKey,
+  useMediaQuery,
+} from "@/hooks/useBrowserState";
 
 import styles from "./page.module.css";
 
@@ -66,8 +70,37 @@ const PORTRAIT_GRID_MEDIA_QUERY = "(max-aspect-ratio: 9/10)";
 const DESKTOP_GRID_COLS = 4;
 const MOBILE_GRID_COLS = 2;
 const SELECT_SFX_URL = "/sounds/select.wav";
+// -10.5 dB attenuation brings the -11.55 LUFS (-9.20 LUFS attack peak, 3.7 kHz tonal spike)
+// hover chime down to ~-22 LUFS / -14.75 dBFS peak so it sits cleanly alongside YouTube audio.
+const SELECT_SFX_GAIN = 0.3;
 const DRAG_STEP_PX = 56;
 const FLICK_MIN_PX = 24;
+
+const KEYBOARD_MAP = [
+  { name: "up", keys: ["ArrowUp", "w", "W"] },
+  { name: "down", keys: ["ArrowDown", "s", "S"] },
+  { name: "left", keys: ["ArrowLeft", "a", "A"] },
+  { name: "right", keys: ["ArrowRight", "d", "D"] },
+  { name: "enter", keys: ["Enter", " "] },
+];
+const CANVAS_DPR_ACTIVE = [1, 1.5];
+const CANVAS_PERF = { min: 0.5 };
+const CANVAS_GL = {
+  alpha: true,
+  antialias: false,
+  powerPreference: "high-performance",
+};
+const CAM_POS_PORTRAIT_TALL = [0, 13.4, 18.6];
+const CAM_POS_PORTRAIT = [0, 12.6, 17.4];
+const CAM_POS_DESKTOP_TALL = [0, 8.2, 17.5];
+const CAM_POS_DESKTOP = [0, 7.6, 16.0];
+const CAM_LOOK_AT_PORTRAIT = [0, -0.35, 0];
+const CAM_LOOK_AT_DESKTOP = [0, -0.1, 0];
+const HEMI_ARGS = ["#cfd8eb", "#0b0a12", 0.2];
+const KEY_LIGHT_POS = [10, 6.5, 9];
+const SHADOW_MAP_SIZE = [1024, 1024];
+const RIM_LIGHT_POS = [-9, 3.5, -8];
+const MODELS_GROUP_POS = [0, 0, 0];
 
 function resumeSfxContext(sfx) {
   const { ctx } = sfx;
@@ -85,11 +118,11 @@ function resumeSfxContext(sfx) {
 
 export default function VideoPage() {
   const { isOpen: isCartOpen } = useCart();
-  const [isMobile, setIsMobile] = useState(false);
-  const [isPortraitGrid, setIsPortraitGrid] = useState(false);
+  const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
+  const isPortraitGrid = useMediaQuery(PORTRAIT_GRID_MEDIA_QUERY);
+  const isTabHidden = useDocumentHidden();
   const [selected, setSelected] = useState(null);
   const [showOverlay, toggleOverlay] = useState(false);
-  const [isTabHidden, setIsTabHidden] = useState(false);
   const [hash, setHash] = useState(null);
   const { active: isLoadingAssets, progress } = useProgress();
   const [modelsReady, setModelsReady] = useState(
@@ -121,23 +154,6 @@ export default function VideoPage() {
   });
 
   useEffect(() => {
-    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const portraitMq = window.matchMedia(PORTRAIT_GRID_MEDIA_QUERY);
-    const apply = () => {
-      setIsMobile(mq.matches);
-      setIsPortraitGrid(portraitMq.matches);
-    };
-    const rafId = requestAnimationFrame(apply);
-    mq.addEventListener("change", apply);
-    portraitMq.addEventListener("change", apply);
-    return () => {
-      cancelAnimationFrame(rafId);
-      mq.removeEventListener("change", apply);
-      portraitMq.removeEventListener("change", apply);
-    };
-  }, []);
-
-  useEffect(() => {
     if (modelsReady) return;
     if (progress >= 100 && !isLoadingAssets) {
       const timer = window.setTimeout(() => {
@@ -155,17 +171,10 @@ export default function VideoPage() {
 
   usePageLoadingLock(!modelsReady, "videos-models");
 
-  useEffect(() => {
-    const handleVisibility = () => setIsTabHidden(document.hidden);
-    handleVisibility();
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibility);
-  }, []);
-
   const prevSelectedRef = useRef(null);
   const sfxRef = useRef({
     ctx: null,
+    gain: null,
     buffer: null,
     resumePromise: null,
     pendingToken: 0,
@@ -180,8 +189,13 @@ export default function VideoPage() {
 
     let cancelled = false;
     const ctx = new AudioCtx();
+    const gain = ctx.createGain();
+    gain.gain.value = SELECT_SFX_GAIN;
+    gain.connect(ctx.destination);
+
     const sfx = sfxRef.current;
     sfx.ctx = ctx;
+    sfx.gain = gain;
     sfx.resumePromise = null;
     sfx.pendingToken = 0;
     sfx.primed = false;
@@ -251,6 +265,8 @@ export default function VideoPage() {
       window.removeEventListener("click", unlock, { capture: true });
       document.removeEventListener("visibilitychange", handleVisibilityResume);
       sfx.buffer = null;
+      sfx.gain?.disconnect();
+      sfx.gain = null;
       sfx.ctx = null;
       sfx.resumePromise = null;
       sfx.primed = false;
@@ -287,7 +303,7 @@ export default function VideoPage() {
 
       const source = sfx.ctx.createBufferSource();
       source.buffer = sfx.buffer;
-      source.connect(sfx.ctx.destination);
+      source.connect(sfx.gain || sfx.ctx.destination);
       // Small 5ms schedule offset prevents the 80ms clip from getting swallowed on wake-up
       source.start(sfx.ctx.currentTime + 0.005);
     };
@@ -311,15 +327,10 @@ export default function VideoPage() {
 
   useEffect(() => {
     document.body.style.cursor = selected !== null ? "pointer" : "auto";
+    return () => {
+      document.body.style.cursor = "";
+    };
   }, [selected]);
-
-  const map = useMemo(() => [
-    { name: "up", keys: ["ArrowUp", "w", "W"] },
-    { name: "down", keys: ["ArrowDown", "s", "S"] },
-    { name: "left", keys: ["ArrowLeft", "a", "A"] },
-    { name: "right", keys: ["ArrowRight", "d", "D"] },
-    { name: "enter", keys: ["Enter", " "] },
-  ], []);
 
   const stepSelection = useCallback(
     (direction) => {
@@ -469,19 +480,18 @@ export default function VideoPage() {
   }, [isMobile]);
 
   // Allow closing the video overlay with Escape
-  useEffect(() => {
-    if (!showOverlay) return;
-    const handleEscape = (e) => {
-      if (e.key === "Escape") {
-        handleOverlayClose();
-      }
-    };
-    window.addEventListener("keydown", handleEscape, true);
-    return () => window.removeEventListener("keydown", handleEscape, true);
-  }, [showOverlay, handleOverlayClose]);
+  useEscapeKey(showOverlay, handleOverlayClose, true);
+
+  const cameraBasePosition = isPortraitGrid
+    ? gridRows >= 5
+      ? CAM_POS_PORTRAIT_TALL
+      : CAM_POS_PORTRAIT
+    : gridRows >= 3
+      ? CAM_POS_DESKTOP_TALL
+      : CAM_POS_DESKTOP;
 
   return (
-    <KeyboardControls map={map}>
+    <KeyboardControls map={KEYBOARD_MAP}>
       <main className={styles.main}>
         <SiteHeader fixed showCart />
 
@@ -501,38 +511,30 @@ export default function VideoPage() {
         >
           <Canvas
             shadows
-            dpr={showOverlay ? 1 : [1, 1.5]}
-            frameloop={showOverlay || isTabHidden ? "demand" : "always"}
-            performance={{ min: 0.5 }}
-            gl={{ alpha: true, antialias: false, powerPreference: "high-performance" }}
+            dpr={showOverlay ? 1 : CANVAS_DPR_ACTIVE}
+            frameloop={showOverlay || isTabHidden || isCartOpen ? "demand" : "always"}
+            performance={CANVAS_PERF}
+            gl={CANVAS_GL}
           >
             <Suspense fallback={null}>
               <Camera
-                basePosition={
-                  isPortraitGrid
-                    ? gridRows >= 5
-                      ? [0, 13.4, 18.6]
-                      : [0, 12.6, 17.4]
-                    : gridRows >= 3
-                      ? [0, 8.2, 17.5]
-                      : [0, 7.6, 16.0]
-                }
-                lookAt={isPortraitGrid ? [0, -0.35, 0] : [0, -0.1, 0]}
+                basePosition={cameraBasePosition}
+                lookAt={isPortraitGrid ? CAM_LOOK_AT_PORTRAIT : CAM_LOOK_AT_DESKTOP}
                 fov={isPortraitGrid ? 38 : 36}
                 portraitFov={38}
                 targetHalfWidth={isPortraitGrid ? 3.65 : 7.4}
                 responsivePortrait
               />
-              
+
               {/* Side-raking key light + ACES Filmic tone mapping for rich saturation and head shading */}
               <ambientLight intensity={0.12} />
-              <hemisphereLight args={["#cfd8eb", "#0b0a12", 0.2]} />
+              <hemisphereLight args={HEMI_ARGS} />
 
               <directionalLight
-                position={[10, 6.5, 9]}
+                position={KEY_LIGHT_POS}
                 intensity={1.55}
                 castShadow
-                shadow-mapSize={[1024, 1024]}
+                shadow-mapSize={SHADOW_MAP_SIZE}
                 shadow-camera-near={2}
                 shadow-camera-far={38}
                 shadow-camera-left={-11.5}
@@ -545,12 +547,12 @@ export default function VideoPage() {
 
               {/* Subtle low cool rim light so silhouettes separate cleanly without blowing out head tops */}
               <directionalLight
-                position={[-9, 3.5, -8]}
+                position={RIM_LIGHT_POS}
                 intensity={0.65}
                 color="#8fb4ff"
               />
 
-              <group position={[0, 0, 0]}>
+              <group position={MODELS_GROUP_POS}>
                 {modelsConfig.map((model, idx) => (
                   <Model
                     key={model.name}
@@ -569,17 +571,15 @@ export default function VideoPage() {
                 ))}
               </group>
 
-              {!showOverlay && (
-                <EffectComposer multisampling={0}>
-                  <Ps2CrtEffect />
-                  <Bloom
-                    intensity={0.46}
-                    luminanceThreshold={1.08}
-                    mipmapBlur
-                  />
-                  <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-                </EffectComposer>
-              )}
+              <EffectComposer multisampling={0} enabled={!showOverlay}>
+                <Ps2CrtEffect />
+                <Bloom
+                  intensity={0.46}
+                  luminanceThreshold={1.08}
+                  mipmapBlur
+                />
+                <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+              </EffectComposer>
 
               <KeyboardHandler
                 onMove={stepSelection}

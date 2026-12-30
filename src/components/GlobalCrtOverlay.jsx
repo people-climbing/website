@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { MOBILE_MEDIA_QUERY, startThrottledRaf } from "@/hooks/useBrowserState";
 import styles from "./GlobalCrtOverlay.module.css";
 
 const NOISE_WIDTH = 180;
 const NOISE_HEIGHT = 120;
-const NOISE_FPS = 20;
+const NOISE_FPS_DESKTOP = 20;
+const NOISE_FPS_MOBILE = 10;
 
 /**
  * Full-viewport Sony Trinitron / PVM CRT screen overlay rendered across every route:
@@ -24,7 +26,7 @@ export default function GlobalCrtOverlay() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d", { alpha: true });
+    const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
     canvas.width = NOISE_WIDTH;
@@ -52,42 +54,14 @@ export default function GlobalCrtOverlay() {
     // Draw one initial frame immediately
     renderNoiseFrame();
 
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
-    if (reducedMotion.matches) {
-      return;
-    }
+    const isCoarseOrNarrow = window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+    const interval =
+      1000 / (isCoarseOrNarrow ? NOISE_FPS_MOBILE : NOISE_FPS_DESKTOP);
 
-    let rafId = 0;
-    let lastTick = performance.now();
-    const interval = 1000 / NOISE_FPS;
-
-    const loop = (now) => {
-      if (!document.hidden && now - lastTick >= interval) {
-        lastTick = now;
-        renderNoiseFrame();
-      }
-      rafId = requestAnimationFrame(loop);
-    };
-
-    rafId = requestAnimationFrame(loop);
-
-    const handleMotionChange = (e) => {
-      if (e.matches && rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      } else if (!e.matches && !rafId) {
-        lastTick = performance.now();
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    reducedMotion.addEventListener("change", handleMotionChange);
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      reducedMotion.removeEventListener("change", handleMotionChange);
-    };
+    return startThrottledRaf({
+      intervalMs: interval,
+      onFrame: renderNoiseFrame,
+    });
   }, []);
 
   return (

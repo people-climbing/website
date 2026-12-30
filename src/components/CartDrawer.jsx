@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { formatMoney, useCart } from "@/components/CartProvider";
+import { useCartCountFlicker, useEscapeKey } from "@/hooks/useBrowserState";
+import { formatCartItemVariant, resolveMaxCartQty } from "@/lib/cartUtils";
 import styles from "./CartDrawer.module.css";
 
 /**
@@ -18,6 +19,7 @@ export default function CartDrawer() {
     isOpen,
     checkoutError,
     isCheckingOut,
+    liveStock,
     closeCart,
     updateQuantity,
     removeItem,
@@ -25,51 +27,11 @@ export default function CartDrawer() {
     checkout,
   } = useCart();
 
-  const prevTotalCountRef = useRef(null);
-  const [flickerState, setFlickerState] = useState({ active: false, id: 0 });
-
-  useEffect(() => {
-    if (!hydrated) return;
-    if (!isOpen) {
-      prevTotalCountRef.current = totalCount;
-      const rafId = requestAnimationFrame(() => {
-        setFlickerState((prev) =>
-          prev.active ? { ...prev, active: false } : prev
-        );
-      });
-      return () => cancelAnimationFrame(rafId);
-    }
-    if (prevTotalCountRef.current === null) {
-      prevTotalCountRef.current = totalCount;
-      return;
-    }
-    if (prevTotalCountRef.current === totalCount) return;
-    prevTotalCountRef.current = totalCount;
-
-    const rafId = requestAnimationFrame(() => {
-      setFlickerState((prev) => ({ active: true, id: prev.id + 1 }));
-    });
-    const clearTimer = window.setTimeout(() => {
-      setFlickerState((prev) =>
-        prev.active ? { ...prev, active: false } : prev
-      );
-    }, 520);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(clearTimer);
-    };
-  }, [hydrated, isOpen, totalCount]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        closeCart();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, closeCart]);
+  const { flickerState, handleFlickerEnd } = useCartCountFlicker(
+    hydrated,
+    totalCount
+  );
+  useEscapeKey(isOpen, closeCart);
 
   if (!isOpen) return null;
 
@@ -94,11 +56,7 @@ export default function CartDrawer() {
           className={`${styles.heading} ${
             flickerState.active ? styles.crtFlicker : ""
           }`}
-          onAnimationEnd={() =>
-            setFlickerState((prev) =>
-              prev.active ? { ...prev, active: false } : prev
-            )
-          }
+          onAnimationEnd={handleFlickerEnd}
         >
           CART ({totalCount})
         </span>
@@ -150,12 +108,7 @@ export default function CartDrawer() {
                   </div>
 
                   <span className={styles.itemSize}>
-                    {item.styleLabel &&
-                    !String(item.title || "")
-                      .toLowerCase()
-                      .includes(String(item.styleLabel).toLowerCase())
-                      ? `${item.styleLabel} // ${item.sizeLabel}`
-                      : item.sizeLabel}
+                    {formatCartItemVariant(item, " // ")}
                   </span>
 
                   <div className={styles.rowControls}>
@@ -173,7 +126,13 @@ export default function CartDrawer() {
                         type="button"
                         className={styles.qtyBtn}
                         onClick={() => updateQuantity(item.key, 1)}
-                        disabled={item.quantity >= (item.maxQuantity ?? 10)}
+                        disabled={
+                          item.quantity >=
+                          resolveMaxCartQty(
+                            item.maxQuantity,
+                            liveStock?.[item.key]
+                          )
+                        }
                         aria-label={`Increase ${item.title} quantity`}
                       >
                         +

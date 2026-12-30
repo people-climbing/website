@@ -5,10 +5,12 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { wrapAngle } from "@/lib/math";
 
 const MONOMO_GLB_PATH = "/models/monomo/monomo.glb";
 // In mono-eyes.psd, open eye sits at u=0.125 and blink arc sits at u=0.375 (+0.25 U)
 const EYE_BLINK_UV_OFFSET_X = 0.25;
+const ZERO_MOTION = { vx: 0, vz: 0, speed: 0 };
 
 function createContactShadowTexture() {
   if (typeof document === "undefined") return null;
@@ -215,22 +217,18 @@ export default function MonomoCharacter({
     const anim = animRef.current;
     const mixerState = mixerStateRef.current;
 
-    const motion = motionRef?.current || { vx: 0, vz: 0, speed: 0 };
+    const motion = motionRef?.current || ZERO_MOTION;
     const speed = Math.min(1.2, Math.max(0, motion.speed || 0));
     const isMoving = speed > 0.04;
 
     // 1. Smoothly turn Monomo toward walking direction (facing +Z at yaw = 0)
     if (isMoving) {
       const targetYaw = Math.atan2(motion.vx, motion.vz);
-      let diff = targetYaw - anim.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const diff = wrapAngle(targetYaw - anim.yaw);
       anim.yaw += diff * (1 - Math.exp(-12 * dt));
     } else if (isNearSpot) {
       // Friendly slight 3/4 turn when waving at a planet landmark
-      let diff = 0.22 - anim.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const diff = wrapAngle(0.22 - anim.yaw);
       anim.yaw += diff * (1 - Math.exp(-4.2 * dt));
     }
 

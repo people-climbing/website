@@ -3,10 +3,6 @@
     "Roboto Mono", "Oxygen Mono", "Ubuntu Monospace", "Source Code Pro",
     "Fira Mono", "Droid Sans Mono", "Courier New", monospace;
 
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 214, 219, 220;
-  --background-end-rgb: 255, 255, 255;
-
   --text-glow:
     -0.5px 0 0 rgba(255, 72, 96, 0.2),
     0.5px 0 0 rgba(72, 184, 255, 0.2),
@@ -20,22 +16,14 @@
   --text-blur: 0.38px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 0, 0, 0;
-    --background-end-rgb: 0, 0, 0;
-  }
-
-  html {
-    color-scheme: dark;
-  }
-}
-
 * {
   box-sizing: border-box;
   padding: 0;
   margin: 0;
+}
+
+html {
+  color-scheme: dark;
 }
 
 html,
@@ -45,80 +33,11 @@ body {
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
+  color: #ffffff;
+  background: #000000;
+  text-shadow: var(--text-glow);
   position: relative;
   min-height: 100vh;
-}
-
-/* Unified global faded CRT glow on typography (never on structural divs or media wrappers) */
-:is(
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  a,
-  button,
-  label,
-  time,
-  blockquote,
-  th,
-  td,
-  span,
-  li
-):not(:has(img, svg, canvas, pre, div)) {
-  text-shadow: var(--text-glow);
-  filter: blur(var(--text-blur));
-  -webkit-filter: blur(var(--text-blur));
-}
-
-/* Prevent double-blurring when text elements are nested inside another blurred text element */
-:is(
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  a,
-  button,
-  label,
-  time,
-  blockquote,
-  th,
-  td,
-  span,
-  li
-):not(:has(img, svg, canvas, pre, div))
-  :is(
-    h1,
-    h2,
-    h3,
-    h4,
-    h5,
-    h6,
-    p,
-    a,
-    button,
-    label,
-    time,
-    blockquote,
-    th,
-    td,
-    span,
-    li
-  ) {
-  filter: none;
-  -webkit-filter: none;
 }
 
 a {

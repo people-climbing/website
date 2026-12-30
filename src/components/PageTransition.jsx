@@ -11,13 +11,12 @@ import {
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
+import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
 import {
   SHOP_PALETTES,
   getShopItemPalette,
   shopItemOrder,
 } from "@/config/shop";
-import { getBlogPostPalette } from "@/config/blog";
 import styles from "./PageTransition.module.css";
 
 const EXIT_DURATION_MS = 320;
@@ -61,7 +60,6 @@ function hashSlugToIndex(slug) {
 /**
  * Pick a situational transition palette based on the destination route:
  * - `/shop/[slug]` uses that shirt's accent palette from SHOP_PALETTES
- * - `/blog/[slug]` uses that post's deterministic palette from SHOP_PALETTES
  * - `/videos` uses a cool subtle ice-white tint
  * - all other routes use crisp monochrome white
  */
@@ -73,12 +71,6 @@ function resolveTransitionPalette(targetPath) {
       const orderedIdx = shopItemOrder.indexOf(slug);
       const idx = orderedIdx !== -1 ? orderedIdx : hashSlugToIndex(slug);
       return getShopItemPalette(slug, idx);
-    }
-  }
-  if (path.startsWith("/blog/")) {
-    const slug = path.slice("/blog/".length).split("/")[0];
-    if (slug) {
-      return getBlogPostPalette(slug);
     }
   }
   if (path === "/videos") {
@@ -93,7 +85,7 @@ function resolveTransitionPalette(targetPath) {
  */
 function buildTransitionHolds(compact = false) {
   const count = compact ? 2 : 3;
-  const pool = Array.from({ length: CLIMBING_HOLDS.length }, (_, i) => i);
+  const pool = Array.from({ length: CLIMBING_HOLD_COUNT }, (_, i) => i);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -114,7 +106,7 @@ function buildTransitionHolds(compact = false) {
     const rotDrift = Math.round((Math.random() - 0.5) * 14);
 
     return {
-      ascii: CLIMBING_HOLDS[pool[idx % pool.length]],
+      ascii: getClimbingHold(pool[idx % pool.length]),
       x: `${xVw}vw`,
       scale,
       rotStart: `${rotStart}deg`,
@@ -154,7 +146,7 @@ export function PageTransitionProvider({ children }) {
   const maxWaitTimerRef = useRef(null);
   const rafRef = useRef(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     pathnameRef.current = normalizePathname(pathname);
   }, [pathname]);
 
@@ -208,6 +200,10 @@ export function PageTransitionProvider({ children }) {
   const beginEnterPhase = useCallback(
     (overridePalette = null, spawnFreshWave = false) => {
       stopLoopInterval();
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
       if (enterTimerRef.current) {
         window.clearTimeout(enterTimerRef.current);
         enterTimerRef.current = null;
@@ -342,7 +338,7 @@ export function PageTransitionProvider({ children }) {
     (href) => {
       if (!href) return;
 
-      const currentNorm = normalizePathname(pathname);
+      const currentNorm = pathnameRef.current;
       const targetNorm = normalizePathname(href);
       if (targetNorm === currentNorm) return;
 
@@ -381,7 +377,7 @@ export function PageTransitionProvider({ children }) {
         }, ROUTE_SLOW_LOOP_DELAY_MS);
       }, EXIT_DURATION_MS);
     },
-    [pathname, router, clearAllTimers, startHoldLoop]
+    [router, clearAllTimers, startHoldLoop]
   );
 
   // Trigger enter reveal (or hold loop if the new page acquired a loading lock) on pathname change
@@ -390,9 +386,22 @@ export function PageTransitionProvider({ children }) {
     if (nextNorm === prevPathnameRef.current) return;
     prevPathnameRef.current = nextNorm;
 
+    if (exitTimerRef.current) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+
     if (prefersReducedMotion()) {
       clearAllTimers();
       phaseRef.current = "idle";
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        setTransition((prev) =>
+          prev.phase === "idle"
+            ? prev
+            : { phase: "idle", palette: DEFAULT_PALETTE, waves: [] }
+        );
+      });
       return;
     }
 
@@ -465,7 +474,6 @@ export function PageTransitionProvider({ children }) {
       if (prefersReducedMotion()) return;
 
       event.preventDefault();
-      event.stopPropagation();
 
       navigate(nextHref);
     };

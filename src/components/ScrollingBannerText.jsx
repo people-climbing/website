@@ -5,8 +5,9 @@ import { Text3D } from "@react-three/drei";
 export default function ScrollingBannerText() {
   const text = useRef();
 
-  useFrame(() => {
-    text.current.position.x -= 0.1;
+  useFrame((_, delta) => {
+    if (!text.current) return;
+    text.current.position.x -= Math.min(delta, 0.1) * 6;
     if (text.current.position.x < -40) {
       text.current.position.x = 10;
     }

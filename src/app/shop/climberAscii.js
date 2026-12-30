@@ -72,8 +72,8 @@ function renderHoldAscii(rawFn, rawHoles = [[0, 0, 0.09]]) {
   let minY = Infinity;
   let maxY = -Infinity;
 
-  for (let y = -1.3; y <= 1.3; y += 0.025) {
-    for (let x = -1.3; x <= 1.3; x += 0.025) {
+  for (let y = -1.3; y <= 1.3; y += 0.06) {
+    for (let x = -1.3; x <= 1.3; x += 0.06) {
       if (rawFn(x, y) > 0) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
@@ -149,13 +149,13 @@ function renderHoldAscii(rawFn, rawHoles = [[0, 0, 0.09]]) {
 }
 
 /**
- * 16 MoonBoard 2016 holds modeled directly from the 2016 setup chart
+ * 16 MoonBoard 2016 hold definitions modeled directly from the 2016 setup chart
  * (D10, H14, F15, G13, I5, I15, C7, G4, B18, G11, H9, D8, C18, J8, I16, J16),
- * uniformly scaled to match.
+ * rendered lazily on demand so initial page load never blocks the main thread.
  */
-export const CLIMBING_HOLDS = [
+const HOLD_DEFS = [
   // D10 (Original School Holds, NW) — hooked triangular beak with concave underside arch & tail
-  renderHoldAscii(
+  [
     (x, y) => {
       const dTri =
         sdPolygon(x, y, [
@@ -169,11 +169,11 @@ export const CLIMBING_HOLDS = [
       d = Math.max(d, scoop);
       return d >= 0 ? 0 : Math.sqrt(-d) * 1.15;
     },
-    [[-0.02, -0.14, 0.09]]
-  ),
+    [[-0.02, -0.14, 0.09]],
+  ],
 
   // H14 (Original School Holds, W) — rounded asymmetric peak block with flat horizontal bottom
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -188,11 +188,11 @@ export const CLIMBING_HOLDS = [
       const lip = y > 0.26 ? 0.72 : 1.15;
       return Math.sqrt(-d) * lip;
     },
-    [[-0.04, 0.02, 0.1]]
-  ),
+    [[-0.04, 0.02, 0.1]],
+  ],
 
   // F15 (Original School Holds) — flat-top axe-wedge pointing left and down-right
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -206,11 +206,11 @@ export const CLIMBING_HOLDS = [
       const bevel = y < -0.1 ? 1.25 : 0.92;
       return Math.sqrt(-d) * bevel;
     },
-    [[0.14, -0.08, 0.1]]
-  ),
+    [[0.14, -0.08, 0.1]],
+  ],
 
   // G13 (Hold Set A, N) — broad top-arched fan / quarter-moon sloper with left screw dimple
-  renderHoldAscii(
+  [
     (x, y) => {
       const [rx, ry] = rotate(x, y, -0.14);
       const dx = rx + 0.04;
@@ -226,11 +226,11 @@ export const CLIMBING_HOLDS = [
     [
       [0.04, 0.04, 0.095],
       [-0.46, -0.14, 0.055],
-    ]
-  ),
+    ],
+  ],
 
   // I5 (Original School Holds) — chunky flat-top keystone trapezoid block
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -244,11 +244,11 @@ export const CLIMBING_HOLDS = [
         Math.exp(-((x * 1.2) ** 2 / 0.25 + (y + 0.12) ** 2 / 0.06)) * 0.22;
       return Math.max(0.05, Math.sqrt(-d) * 1.12 - dish);
     },
-    [[0.0, 0.0, 0.1]]
-  ),
+    [[0.0, 0.0, 0.1]],
+  ],
 
   // I15 (Hold Set B) — sharp tilted right-triangle dorsal-fin pinch
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -260,22 +260,22 @@ export const CLIMBING_HOLDS = [
       const ridge = x > 0.1 ? 1.22 : 0.88;
       return Math.sqrt(-d) * ridge;
     },
-    [[0.16, 0.08, 0.1]]
-  ),
+    [[0.16, 0.08, 0.1]],
+  ],
 
   // C7 (Original School Holds) — upright vertical rounded-rectangle bar pinch
-  renderHoldAscii(
+  [
     (x, y) => {
       const d = sdRoundBox(x, y, 0.34, 0.68, 0.14);
       if (d >= 0) return 0;
       const bevel = x < 0.05 ? 1.18 : 0.86;
       return Math.sqrt(-d) * bevel;
     },
-    [[0.0, 0.02, 0.095]]
-  ),
+    [[0.0, 0.02, 0.095]],
+  ],
 
   // G4 (Hold Set B) — 90-degree top-left quarter-circle sector wedge with stepped outer bevel
-  renderHoldAscii(
+  [
     (x, y) => {
       const dx = x + 0.46;
       const dy = y + 0.46;
@@ -287,11 +287,11 @@ export const CLIMBING_HOLDS = [
       const lip = -dArc < 0.22 ? 0.78 : 1.18;
       return Math.sqrt(-d) * lip;
     },
-    [[-0.08, -0.08, 0.1]]
-  ),
+    [[-0.08, -0.08, 0.1]],
+  ],
 
   // B18 (Hold Set A, SE) — tilted oval finish jug with deep upper-left bucket opening
-  renderHoldAscii(
+  [
     (x, y) => {
       const [rx, ry] = rotate(x, y, 0.72);
       const d = sdRoundBox(rx, ry, 0.46, 0.76, 0.44);
@@ -302,11 +302,11 @@ export const CLIMBING_HOLDS = [
         pocketDist < 0.36 ? (pocketDist - 0.26) / 0.1 : 1;
       return Math.sqrt(-d) * (0.45 + 0.65 * rimBevel);
     },
-    [[0.18, 0.22, 0.095]]
-  ),
+    [[0.18, 0.22, 0.095]],
+  ],
 
   // G11 (Original School Holds) — sharp right-pointing wedge triangle with vertical left side
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -318,11 +318,11 @@ export const CLIMBING_HOLDS = [
       const bevel = x < -0.1 ? 1.2 : 0.92;
       return Math.sqrt(-d) * bevel;
     },
-    [[-0.1, 0.02, 0.095]]
-  ),
+    [[-0.1, 0.02, 0.095]],
+  ],
 
   // H9 (Original School Holds) — rounded block with concave C-notch scooped out of left side
-  renderHoldAscii(
+  [
     (x, y) => {
       const dBox = sdRoundBox(x, y, 0.54, 0.48, 0.26);
       const notch = 0.32 - Math.hypot((x + 0.62) * 1.05, (y - 0.02) * 0.92);
@@ -330,11 +330,11 @@ export const CLIMBING_HOLDS = [
       if (d >= 0) return 0;
       return Math.sqrt(-d) * 1.15;
     },
-    [[0.04, 0.0, 0.1]]
-  ),
+    [[0.04, 0.0, 0.1]],
+  ],
 
   // D8 (Original School Holds) — slender vertical asymmetric crystal/leaf crimp
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -349,11 +349,11 @@ export const CLIMBING_HOLDS = [
       const facet = x > 0.0 ? 1.18 : 0.88;
       return Math.sqrt(-d) * facet;
     },
-    [[0.04, 0.02, 0.085]]
-  ),
+    [[0.04, 0.02, 0.085]],
+  ],
 
   // C18 (Original School Holds) — swooping upturned right wing tip & chunky left heel
-  renderHoldAscii(
+  [
     (x, y) => {
       const dBody =
         sdPolygon(x, y, [
@@ -367,11 +367,11 @@ export const CLIMBING_HOLDS = [
       const lip = y < -0.05 ? 1.24 : 0.88;
       return Math.sqrt(-d) * lip;
     },
-    [[-0.22, 0.04, 0.095]]
-  ),
+    [[-0.22, 0.04, 0.095]],
+  ],
 
   // J8 (Hold Set A) — flat-top asymmetric chisel trapezoid with pointed bottom-left
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -387,11 +387,11 @@ export const CLIMBING_HOLDS = [
     [
       [0.04, -0.04, 0.1],
       [-0.34, 0.28, 0.055],
-    ]
-  ),
+    ],
+  ],
 
   // I16 (Hold Set A) — tilted diamond/kite block with bright lower-right bevel
-  renderHoldAscii(
+  [
     (x, y) => {
       const d =
         sdPolygon(x, y, [
@@ -407,11 +407,11 @@ export const CLIMBING_HOLDS = [
     [
       [0.0, 0.0, 0.1],
       [0.06, 0.42, 0.055],
-    ]
-  ),
+    ],
+  ],
 
   // J16 (Hold Set B) — chunky flat-bottomed tombstone with sweeping curved right side
-  renderHoldAscii(
+  [
     (x, y) => {
       const dRect =
         sdPolygon(x, y, [
@@ -430,6 +430,30 @@ export const CLIMBING_HOLDS = [
     [
       [0.02, 0.04, 0.1],
       [-0.28, 0.38, 0.05],
-    ]
-  ),
+    ],
+  ],
 ];
+
+export const CLIMBING_HOLD_COUNT = HOLD_DEFS.length;
+
+const holdCache = new Array(HOLD_DEFS.length);
+
+export function getClimbingHold(idx) {
+  const safeIdx =
+    ((idx % HOLD_DEFS.length) + HOLD_DEFS.length) % HOLD_DEFS.length;
+  if (!holdCache[safeIdx]) {
+    const [rawFn, rawHoles] = HOLD_DEFS[safeIdx];
+    holdCache[safeIdx] = renderHoldAscii(rawFn, rawHoles);
+  }
+  return holdCache[safeIdx];
+}
+
+export const CLIMBING_HOLDS = new Proxy(holdCache, {
+  get(target, prop) {
+    if (prop === "length") return HOLD_DEFS.length;
+    if (typeof prop === "string" && /^\d+$/.test(prop)) {
+      return getClimbingHold(Number(prop));
+    }
+    return target[prop];
+  },
+});

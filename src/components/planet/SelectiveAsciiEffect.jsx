@@ -134,6 +134,38 @@ class SelectiveAsciiEffectImpl extends Effect {
     this.planetGroupRef = null;
     this.cosmosGroupRef = null;
     this.isMobile = false;
+
+    this.cachedPlanetGroup = null;
+    this.cachedMonomoGroup = null;
+    this.excludedMeshes = [];
+    this.excludedPrevVis = [];
+  }
+
+  rebuildExcludedMeshes(planetGroup, monomoGroup) {
+    this.cachedPlanetGroup = planetGroup;
+    this.cachedMonomoGroup = monomoGroup;
+    this.excludedMeshes.length = 0;
+    this.excludedPrevVis.length = 0;
+
+    if (planetGroup) {
+      planetGroup.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (mat && mat.depthWrite === false) {
+          this.excludedMeshes.push(obj);
+          this.excludedPrevVis.push(true);
+        }
+      });
+    }
+
+    if (monomoGroup) {
+      monomoGroup.traverse((obj) => {
+        if (obj.isMesh && obj.userData?.isMonomoShadow) {
+          this.excludedMeshes.push(obj);
+          this.excludedPrevVis.push(true);
+        }
+      });
+    }
   }
 
   setTargets({
@@ -194,25 +226,22 @@ class SelectiveAsciiEffectImpl extends Effect {
     const prevPlanetVis = planetGroup ? planetGroup.visible : true;
     const prevCosmosVis = cosmosGroup ? cosmosGroup.visible : true;
 
-    // Collect transparent non-depth-writing meshes on planet (halo/rings) and Monomo's
-    // flat contact shadow disc so they never pollute the depth-tested silhouette mask.
-    const hiddenTemp = [];
-    const hideIf = (root, predicate) => {
-      if (!root) return;
-      root.traverse((obj) => {
-        if (!obj.visible || !obj.isMesh) return;
-        if (predicate(obj)) {
-          obj.visible = false;
-          hiddenTemp.push(obj);
-        }
-      });
-    };
+    // Cache transparent non-depth-writing meshes on planet (halo/rings) and Monomo's
+    // flat contact shadow disc once per group reference so they never pollute the
+    // depth-tested silhouette mask without traversing the scene graph every frame.
+    if (
+      this.cachedPlanetGroup !== planetGroup ||
+      this.cachedMonomoGroup !== monomoGroup
+    ) {
+      this.rebuildExcludedMeshes(planetGroup, monomoGroup);
+    }
 
-    hideIf(planetGroup, (obj) => {
-      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-      return Boolean(mat && mat.depthWrite === false);
-    });
-    hideIf(monomoGroup, (obj) => Boolean(obj.userData?.isMonomoShadow));
+    const excluded = this.excludedMeshes;
+    const prevVis = this.excludedPrevVis;
+    for (let i = 0; i < excluded.length; i++) {
+      prevVis[i] = excluded[i].visible;
+      excluded[i].visible = false;
+    }
 
     renderer.shadowMap.enabled = false;
     renderer.setRenderTarget(this.maskRT);
@@ -238,8 +267,8 @@ class SelectiveAsciiEffectImpl extends Effect {
     monomoGroup.visible = prevMonomoVis;
     if (planetGroup) planetGroup.visible = prevPlanetVis;
     if (cosmosGroup) cosmosGroup.visible = prevCosmosVis;
-    for (let i = 0; i < hiddenTemp.length; i++) {
-      hiddenTemp[i].visible = true;
+    for (let i = 0; i < excluded.length; i++) {
+      excluded[i].visible = prevVis[i];
     }
 
     renderer.shadowMap.enabled = prevShadowEnabled;
@@ -250,6 +279,10 @@ class SelectiveAsciiEffectImpl extends Effect {
 
   dispose() {
     super.dispose();
+    this.excludedMeshes.length = 0;
+    this.excludedPrevVis.length = 0;
+    this.cachedPlanetGroup = null;
+    this.cachedMonomoGroup = null;
     this.atlasTex?.dispose();
     this.maskRT?.dispose();
     this.blackOccluderMat?.dispose();
