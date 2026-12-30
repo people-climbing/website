@@ -30,6 +30,11 @@ const PLANET_TILT_X = 0.18; // ~10.3 deg forward tilt
 const MONOMO_LOCAL_CENTER_Y = PLANET_RADIUS + 0.62;
 const MONOMO_WORLD_CENTER_Y = MONOMO_LOCAL_CENTER_Y * Math.cos(PLANET_TILT_X);
 const MONOMO_WORLD_CENTER_Z = MONOMO_LOCAL_CENTER_Y * Math.sin(PLANET_TILT_X);
+const DESKTOP_CAM_FOV = 42;
+const DESKTOP_PLANET_SCREEN_SCALE =
+  PLANET_RADIUS /
+  (Math.hypot(MONOMO_WORLD_CENTER_Y - 0.04 + 1.55, MONOMO_WORLD_CENTER_Z + 6.95) *
+    Math.tan(THREE.MathUtils.degToRad(DESKTOP_CAM_FOV * 0.5)));
 
 const COSMOS_BODIES = [
   { pos: [-11, 6.5, -14], r: 0.72, color: "#ff8fb1", ring: true },
@@ -113,7 +118,7 @@ export default function HomePlanetScene({
   const isPortrait = aspect < 0.95;
   const isMobileTopFramed = MOBILE_TOP_PLANET && isMobile && isPortrait;
 
-  const cameraFov = isPortrait ? 46 : 42;
+  const cameraFov = isPortrait ? 46 : DESKTOP_CAM_FOV;
   const distScale = isMobileTopFramed
     ? THREE.MathUtils.clamp(1.2 / Math.max(0.45, aspect), 1.85, 2.35)
     : isPortrait
@@ -125,6 +130,15 @@ export default function HomePlanetScene({
   const camOffsetZ = 6.95 * distScale;
   const camBaseY = lookAtY + camOffsetY;
   const camBaseZ = lookAtZ + camOffsetZ;
+  const planetScreenScale =
+    PLANET_RADIUS /
+    (Math.hypot(camBaseY, camBaseZ) *
+      Math.tan(THREE.MathUtils.degToRad(cameraFov * 0.5)));
+  const speedScale = THREE.MathUtils.clamp(
+    DESKTOP_PLANET_SCREEN_SCALE / Math.max(0.01, planetScreenScale),
+    1,
+    2.5
+  );
 
   useEffect(() => {
     activeSpotIdRef.current = activeSpotId;
@@ -213,7 +227,7 @@ export default function HomePlanetScene({
       } else if (Math.hypot(inp.flickVx, inp.flickVz) > 0.02) {
         desiredVx = inp.flickVx;
         desiredVz = inp.flickVz;
-        const decay = Math.exp(-4.2 * dt);
+        const decay = Math.exp(-3.4 * dt);
         inp.flickVx *= decay;
         inp.flickVz *= decay;
         if (Math.hypot(inp.flickVx, inp.flickVz) <= 0.02) {
@@ -261,7 +275,7 @@ export default function HomePlanetScene({
     if (motion.speed > 0.005) {
       scratch.prevQ.copy(globe.quaternion);
       const requestedAngle =
-        (motion.speed * MAX_GROUND_SPEED * dt) / PLANET_RADIUS;
+        (motion.speed * MAX_GROUND_SPEED * speedScale * dt) / PLANET_RADIUS;
       scratch.axis.set(-motion.vz, 0, motion.vx).normalize();
       scratch.deltaQ.setFromAxisAngle(scratch.axis, requestedAngle);
       globe.quaternion.premultiply(scratch.deltaQ);

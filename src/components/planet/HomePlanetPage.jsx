@@ -324,7 +324,7 @@ export default function HomePlanetPage() {
       }
 
       if (g.isDragging) {
-        const strength = Math.min(1, Math.max(0.2, (dist - 10) / 68));
+        const strength = Math.min(1, Math.max(0.32, (dist - 10) / 48));
         inp.touchDragging = true;
         inp.touchVx = (dx / dist) * strength;
         inp.touchVz = (dy / dist) * strength;
