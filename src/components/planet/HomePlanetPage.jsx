@@ -11,15 +11,24 @@ import Link from "next/link";
 import { Canvas } from "@react-three/fiber";
 
 import SiteHeader from "@/components/SiteHeader";
-import PageHint from "@/components/PageHint";
 import { useCart } from "@/components/CartProvider";
 import { usePageTransition } from "@/components/PageTransition";
 import HomePlanetScene from "@/components/planet/HomePlanetScene";
-import { PLANET_SPOTS, buildMailtoHref } from "@/config/planet";
+import {
+  DIRECTION_SECTORS,
+  PLANET_SPOTS,
+  buildMailtoHref,
+} from "@/config/planet";
 
 import styles from "./HomePlanetPage.module.css";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 850px), (pointer: coarse)";
+
+const DIRECTION_CURSORS = Array.from({ length: DIRECTION_SECTORS }, (_, idx) => {
+  const deg = (idx * 360) / DIRECTION_SECTORS;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g transform="rotate(${deg} 16 16)"><path d="M27 16 L10 8 L14.5 16 L10 24 Z" fill="#ffffff" stroke="#080a10" stroke-width="2" stroke-linejoin="round"/></g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16, auto`;
+});
 
 function openMailtoInNewWindow(href) {
   if (!href || typeof window === "undefined") return;
@@ -31,11 +40,14 @@ export default function HomePlanetPage() {
   const { navigate } = usePageTransition();
 
   const [activeSpot, setActiveSpot] = useState(null);
-  const [moveDir, setMoveDir] = useState("stopped");
   const [isMobile, setIsMobile] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(false);
 
+  const stageRef = useRef(null);
+  const spotAnchorRef = useRef(null);
   const activeSpotRef = useRef(null);
+  const isMobileRef = useRef(false);
+  const dirSectorRef = useRef(null);
   const lastActivateRef = useRef(0);
   const suppressNextClickRef = useRef(false);
 
@@ -74,17 +86,48 @@ export default function HomePlanetPage() {
     isDragging: false,
   });
 
+  const applyStageCursor = useCallback(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    if (!isMobileRef.current && dirSectorRef.current !== null) {
+      stageEl.style.cursor = DIRECTION_CURSORS[dirSectorRef.current];
+    } else if (activeSpotRef.current) {
+      stageEl.style.cursor = "pointer";
+    } else {
+      stageEl.style.cursor = "auto";
+    }
+  }, []);
+
+  const handleDirectionChange = useCallback(
+    (dirSector) => {
+      dirSectorRef.current = dirSector;
+      applyStageCursor();
+    },
+    [applyStageCursor]
+  );
+
+  const handleSpotOverlayY = useCallback((topPx) => {
+    const anchorEl = spotAnchorRef.current;
+    if (!anchorEl) return;
+    anchorEl.style.top = topPx === null ? "" : `${topPx}px`;
+  }, []);
+
   useEffect(() => {
     activeSpotRef.current = activeSpot;
-  }, [activeSpot]);
+    applyStageCursor();
+  }, [activeSpot, applyStageCursor]);
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const update = () => setIsMobile(mq.matches);
+    const update = () => {
+      isMobileRef.current = mq.matches;
+      setIsMobile(mq.matches);
+      applyStageCursor();
+    };
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
-  }, []);
+  }, [applyStageCursor]);
 
   useEffect(() => {
     const handleVisibility = () => setIsTabHidden(document.hidden);
@@ -93,14 +136,6 @@ export default function HomePlanetPage() {
     return () =>
       document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
-
-  // Show pointer cursor when Monomo is parked at an active spot
-  useEffect(() => {
-    document.body.style.cursor = activeSpot ? "pointer" : "auto";
-    return () => {
-      document.body.style.cursor = "auto";
-    };
-  }, [activeSpot]);
 
   const clearMovementInputs = useCallback(() => {
     const inp = inputRef.current;
@@ -114,7 +149,8 @@ export default function HomePlanetPage() {
     inp.touchVz = 0;
     inp.flickVx = 0;
     inp.flickVz = 0;
-  }, []);
+    handleDirectionChange(null);
+  }, [handleDirectionChange]);
 
   const activateSpot = useCallback(
     (spot) => {
@@ -342,10 +378,14 @@ export default function HomePlanetPage() {
     [isCartOpen, activateSpot, handleStagePointerCancel]
   );
 
-  const handleStagePointerLeave = useCallback((e) => {
-    if (e.pointerType !== "mouse") return;
-    inputRef.current.mouseActive = false;
-  }, []);
+  const handleStagePointerLeave = useCallback(
+    (e) => {
+      if (e.pointerType !== "mouse") return;
+      inputRef.current.mouseActive = false;
+      handleDirectionChange(null);
+    },
+    [handleDirectionChange]
+  );
 
   const handleStageClick = useCallback(() => {
     if (isCartOpen) return;
@@ -384,15 +424,6 @@ export default function HomePlanetPage() {
     e.stopPropagation();
   }, []);
 
-  const cardInner = activeSpot ? (
-    <>
-      <div className={styles.spotTitle}>{activeSpot.title}</div>
-      <div className={styles.spotAction}>
-        {isMobile ? "TAP TO OPEN" : "CLICK OR PRESS ENTER TO OPEN"}
-      </div>
-    </>
-  ) : null;
-
   return (
     <main className={styles.main}>
       <div
@@ -420,53 +451,9 @@ export default function HomePlanetPage() {
         </nav>
       </section>
 
-      {/* Standardized control hint */}
-      <PageHint>
-        {isMobile ? (
-          <>
-            drag to walk monomo
-            <br />
-            tap to enter
-          </>
-        ) : (
-          "move mouse around monomo or use arrow keys · hover monomo to stop"
-        )}
-      </PageHint>
-
-      {/* Subtle 4-directional Katamari movement chevrons */}
-      <div className={styles.directionHud} aria-hidden="true">
-        <span
-          className={`${styles.chevron} ${styles.chevronUp} ${
-            moveDir === "up" ? styles.chevronActive : ""
-          }`}
-        >
-          ▲
-        </span>
-        <span
-          className={`${styles.chevron} ${styles.chevronDown} ${
-            moveDir === "down" ? styles.chevronActive : ""
-          }`}
-        >
-          ▼
-        </span>
-        <span
-          className={`${styles.chevron} ${styles.chevronLeft} ${
-            moveDir === "left" ? styles.chevronActive : ""
-          }`}
-        >
-          ◄
-        </span>
-        <span
-          className={`${styles.chevron} ${styles.chevronRight} ${
-            moveDir === "right" ? styles.chevronActive : ""
-          }`}
-        >
-          ►
-        </span>
-      </div>
-
       {/* Interactive 3D ASCII Katamari Home Planet stage */}
       <div
+        ref={stageRef}
         className={styles.stage}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
@@ -477,7 +464,7 @@ export default function HomePlanetPage() {
       >
         <Canvas
           shadows
-          dpr={[1, 1.5]}
+          dpr={isMobile ? [1, 2] : [1, 1.5]}
           frameloop={isTabHidden ? "demand" : "always"}
           performance={{ min: 0.5 }}
           gl={{
@@ -491,17 +478,20 @@ export default function HomePlanetPage() {
               inputRef={inputRef}
               activeSpotId={activeSpot?.id || null}
               onActiveSpotChange={setActiveSpot}
-              onDirectionChange={setMoveDir}
+              onDirectionChange={handleDirectionChange}
+              onSpotOverlayY={handleSpotOverlayY}
               onSpotClick={handleSpotClick}
               onMonomoClick={handleStageClick}
               disabled={isCartOpen}
+              isMobile={isMobile}
             />
           </Suspense>
         </Canvas>
       </div>
 
-      {/* Active spot callout card — navigates to /videos, /shop, or opens mailto in a new tab */}
+      {/* Active spot glowing label — centered between planet top & bottom on desktop, viewport-centered on mobile */}
       <div
+        ref={spotAnchorRef}
         className={styles.spotAnchor}
         aria-live="polite"
         onPointerEnter={pauseMouseForUi}
@@ -511,13 +501,13 @@ export default function HomePlanetPage() {
           (activeSpot.route ? (
             <Link
               href={activeSpot.route}
-              className={styles.spotCard}
+              className={styles.spotLabel}
               style={{ "--spot-accent": activeSpot.accent }}
               onPointerDown={stopBubble}
               onPointerUp={stopBubble}
               onClick={stopBubble}
             >
-              {cardInner}
+              {activeSpot.title}
             </Link>
           ) : (
             <a
@@ -525,8 +515,9 @@ export default function HomePlanetPage() {
               target="_blank"
               rel="noopener noreferrer"
               data-no-transition="true"
-              className={styles.spotCard}
+              className={styles.spotLabel}
               style={{ "--spot-accent": activeSpot.accent }}
+              aria-label={`Contact ${activeSpot.email}`}
               onPointerDown={stopBubble}
               onPointerUp={stopBubble}
               onClick={(e) => {
@@ -536,7 +527,7 @@ export default function HomePlanetPage() {
                 openMailtoInNewWindow(buildMailtoHref(activeSpot));
               }}
             >
-              {cardInner}
+              {activeSpot.title}
             </a>
           ))}
       </div>

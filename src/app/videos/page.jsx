@@ -20,7 +20,6 @@ import modelsConfig from "@/config/models";
 import Camera from "@/components/Camera";
 import Model from "@/components/Model";
 import Overlay from "@/components/Overlay";
-import PageHint from "@/components/PageHint";
 import Ps2CrtEffect from "@/components/Ps2CrtEffect";
 import { usePageLoadingLock } from "@/components/PageTransition";
 import SiteHeader from "@/components/SiteHeader";
@@ -485,14 +484,6 @@ export default function VideoPage() {
     <KeyboardControls map={map}>
       <main className={styles.main}>
         <SiteHeader fixed showCart />
-
-        {!showOverlay && (
-          <PageHint mobileOnly offset="belowHud">
-            swipe to select
-            <br />
-            tap to play selected
-          </PageHint>
-        )}
 
         {/* Persistent UI elements */}
         <p className={styles.selected}>

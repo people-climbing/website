@@ -8,6 +8,10 @@ import * as THREE from "three";
 // Matches ppl's signature pPlL ASCII ramp used in climberAscii.js & AsciiAura.jsx
 const ASCII_RAMP = " .lLpP";
 const GLYPH_COUNT = ASCII_RAMP.length;
+const DESKTOP_CELL_WIDTH = 7.0;
+const DESKTOP_CELL_HEIGHT = 11.0;
+const MOBILE_CELL_WIDTH = 3.5;
+const MOBILE_CELL_HEIGHT = 5.5;
 
 function createAsciiAtlasTexture() {
   if (typeof document === "undefined") return null;
@@ -129,14 +133,23 @@ class SelectiveAsciiEffectImpl extends Effect {
     this.monomoGroupRef = null;
     this.planetGroupRef = null;
     this.cosmosGroupRef = null;
+    this.isMobile = false;
   }
 
-  setTargets({ scene, camera, monomoGroupRef, planetGroupRef, cosmosGroupRef }) {
+  setTargets({
+    scene,
+    camera,
+    monomoGroupRef,
+    planetGroupRef,
+    cosmosGroupRef,
+    isMobile = false,
+  }) {
     this.sceneRef = scene;
     this.cameraRef = camera;
     this.monomoGroupRef = monomoGroupRef;
     this.planetGroupRef = planetGroupRef;
     this.cosmosGroupRef = cosmosGroupRef;
+    this.isMobile = isMobile;
   }
 
   update(renderer, inputBuffer) {
@@ -157,7 +170,16 @@ class SelectiveAsciiEffectImpl extends Effect {
     const dpr = renderer.getPixelRatio();
     const cellSizeUniform = this.uniforms.get("uCellSize");
     if (cellSizeUniform) {
-      cellSizeUniform.value.set(7.0 * dpr, 11.0 * dpr);
+      if (this.isMobile) {
+        const cellW = Math.max(5, Math.round(MOBILE_CELL_WIDTH * dpr));
+        const cellH = Math.max(8, Math.round(MOBILE_CELL_HEIGHT * dpr));
+        cellSizeUniform.value.set(cellW, cellH);
+      } else {
+        cellSizeUniform.value.set(
+          DESKTOP_CELL_WIDTH * dpr,
+          DESKTOP_CELL_HEIGHT * dpr
+        );
+      }
     }
 
     // Save renderer & scene state
@@ -243,6 +265,7 @@ export default function SelectiveAsciiEffect({
   monomoGroupRef,
   planetGroupRef,
   cosmosGroupRef,
+  isMobile = false,
 }) {
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
@@ -255,8 +278,17 @@ export default function SelectiveAsciiEffect({
       monomoGroupRef,
       planetGroupRef,
       cosmosGroupRef,
+      isMobile,
     });
-  }, [effect, scene, camera, monomoGroupRef, planetGroupRef, cosmosGroupRef]);
+  }, [
+    effect,
+    scene,
+    camera,
+    monomoGroupRef,
+    planetGroupRef,
+    cosmosGroupRef,
+    isMobile,
+  ]);
 
   useEffect(() => {
     return () => {

@@ -8,6 +8,7 @@ import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 
 import {
+  DIRECTION_SECTORS,
   PLANET_COLLIDERS,
   PLANET_RADIUS,
   PLANET_SPOTS,
@@ -20,6 +21,9 @@ import HomePlanet from "./HomePlanet";
 import SelectiveAsciiEffect from "./SelectiveAsciiEffect";
 
 const MAX_GROUND_SPEED = 2.65; // world units / sec across planet surface
+// Experimental mobile portrait framing: shifts the planet to the upper portion of the screen
+const MOBILE_TOP_PLANET = true;
+const MOBILE_TOP_PLANET_SHIFT = 0.31;
 // Mild forward tilt + low 3/4 camera angle keeps Monomo dead-center on screen
 // while showing his face cleanly instead of looking down on the top of his head.
 const PLANET_TILT_X = 0.18; // ~10.3 deg forward tilt
@@ -88,9 +92,11 @@ export default function HomePlanetScene({
   activeSpotId,
   onActiveSpotChange,
   onDirectionChange,
+  onSpotOverlayY,
   onSpotClick,
   onMonomoClick,
   disabled = false,
+  isMobile = false,
 }) {
   const cameraRef = useRef(null);
   const globeRef = useRef(null);
@@ -99,16 +105,20 @@ export default function HomePlanetScene({
   const monomoGroupRef = useRef(null);
   const motionRef = useRef({ vx: 0, vz: 0, speed: 0 });
   const activeSpotIdRef = useRef(activeSpotId);
-  const lastDirKeyRef = useRef("stopped");
+  const lastDirSectorRef = useRef(null);
+  const lastOverlayYRef = useRef(null);
 
   const size = useThree((state) => state.size);
   const aspect = size.height > 0 ? size.width / size.height : 1;
   const isPortrait = aspect < 0.95;
+  const isMobileTopFramed = MOBILE_TOP_PLANET && isMobile && isPortrait;
 
   const cameraFov = isPortrait ? 46 : 42;
-  const distScale = isPortrait
-    ? THREE.MathUtils.clamp(0.88 / Math.max(0.45, aspect), 1.15, 1.68)
-    : 1;
+  const distScale = isMobileTopFramed
+    ? THREE.MathUtils.clamp(1.2 / Math.max(0.45, aspect), 1.85, 2.35)
+    : isPortrait
+      ? THREE.MathUtils.clamp(0.88 / Math.max(0.45, aspect), 1.15, 1.68)
+      : 1;
   const lookAtY = MONOMO_WORLD_CENTER_Y - (isPortrait ? 0.1 : 0.04);
   const lookAtZ = MONOMO_WORLD_CENTER_Z;
   const camOffsetY = 1.55 * distScale;
@@ -126,12 +136,33 @@ export default function HomePlanetScene({
     cam.fov = cameraFov;
     cam.position.set(0, camBaseY, camBaseZ);
     cam.lookAt(0, lookAtY, lookAtZ);
-    cam.updateProjectionMatrix();
-  }, [cameraFov, camBaseY, camBaseZ, lookAtY, lookAtZ]);
+    if (isMobileTopFramed && size.width > 0 && size.height > 0) {
+      cam.setViewOffset(
+        size.width,
+        size.height,
+        0,
+        Math.round(size.height * MOBILE_TOP_PLANET_SHIFT),
+        size.width,
+        size.height
+      );
+    } else {
+      cam.clearViewOffset();
+    }
+  }, [
+    cameraFov,
+    camBaseY,
+    camBaseZ,
+    lookAtY,
+    lookAtZ,
+    isMobileTopFramed,
+    size.width,
+    size.height,
+  ]);
 
   const scratch = useMemo(
     () => ({
       monomoWorld: new THREE.Vector3(),
+      planetTopWorld: new THREE.Vector3(),
       axis: new THREE.Vector3(),
       deltaQ: new THREE.Quaternion(),
       prevQ: new THREE.Quaternion(),
@@ -307,18 +338,61 @@ export default function HomePlanetScene({
     cam.position.y += (targetCamY - cam.position.y) * camBlend;
     cam.lookAt(0, lookAtY, lookAtZ);
 
-    // 4. Notify directional HUD chevrons only when primary direction changes
-    let dirKey = "stopped";
-    if (motion.speed > 0.1) {
-      if (Math.abs(motion.vx) >= Math.abs(motion.vz)) {
-        dirKey = motion.vx > 0 ? "right" : "left";
+    // Project the planet's visible top horizon on desktop so the landmark label sits
+    // vertically centered between the top of the planet and the bottom of the screen.
+    if (onSpotOverlayY) {
+      if (isMobile) {
+        if (lastOverlayYRef.current !== null) {
+          lastOverlayYRef.current = null;
+          onSpotOverlayY(null);
+        }
       } else {
-        dirKey = motion.vz > 0 ? "down" : "up";
+        const camYZ = Math.hypot(cam.position.y, cam.position.z);
+        if (camYZ > PLANET_RADIUS + 0.01) {
+          const rOverD = PLANET_RADIUS / camYZ;
+          const along = PLANET_RADIUS * rOverD;
+          const perp =
+            PLANET_RADIUS * Math.sqrt(Math.max(0, 1 - rOverD * rOverD));
+          const cy = cam.position.y / camYZ;
+          const cz = cam.position.z / camYZ;
+          scratch.planetTopWorld.set(
+            0,
+            along * cy + perp * cz,
+            along * cz - perp * cy
+          );
+          scratch.planetTopWorld.project(cam);
+          const planetTopY =
+            (-scratch.planetTopWorld.y * 0.5 + 0.5) * size.height;
+          const targetY = Math.round(
+            THREE.MathUtils.clamp(
+              (planetTopY + size.height) * 0.5,
+              48,
+              size.height - 48
+            )
+          );
+          if (targetY !== lastOverlayYRef.current) {
+            lastOverlayYRef.current = targetY;
+            onSpotOverlayY(targetY);
+          }
+        }
       }
     }
-    if (dirKey !== lastDirKeyRef.current) {
-      lastDirKeyRef.current = dirKey;
-      onDirectionChange?.(dirKey);
+
+    // 4. Notify desktop directional mouse pointer only when quantized direction sector changes
+    let dirSector = null;
+    if (!disabled && inp) {
+      const steerSpeed = Math.hypot(desiredVx, desiredVz);
+      if (steerSpeed > 0.05) {
+        const angle = Math.atan2(desiredVz, desiredVx);
+        dirSector =
+          (Math.round((angle / (Math.PI * 2)) * DIRECTION_SECTORS) +
+            DIRECTION_SECTORS) %
+          DIRECTION_SECTORS;
+      }
+    }
+    if (dirSector !== lastDirSectorRef.current) {
+      lastDirSectorRef.current = dirSector;
+      onDirectionChange?.(dirSector);
     }
 
     // 5. Check angular proximity to each landmark
@@ -431,6 +505,7 @@ export default function HomePlanetScene({
           monomoGroupRef={monomoGroupRef}
           planetGroupRef={planetGroupRef}
           cosmosGroupRef={cosmosGroupRef}
+          isMobile={isMobile}
         />
         <Bloom intensity={0.34} luminanceThreshold={1.08} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

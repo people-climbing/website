@@ -1,4 +1,5 @@
 export const PLANET_RADIUS = 4.2;
+export const DIRECTION_SECTORS = 24;
 
 // Angular distance (radians on the unit sphere) to activate/deactivate a spot
 export const SPOT_ENTER_ANGLE = 0.41;
@@ -37,7 +38,7 @@ export const PLANET_SPOTS = [
   {
     id: "videos",
     kind: "tv",
-    title: "/videos",
+    title: "VIDEOS",
     route: "/videos",
     accent: "#ff7a59",
     direction: normalizeDir([1, 0, 0]),
@@ -46,7 +47,7 @@ export const PLANET_SPOTS = [
   {
     id: "shop",
     kind: "store",
-    title: "/shop",
+    title: "SHOP",
     route: "/shop",
     accent: "#6eb4e2",
     direction: normalizeDir([-1, 0, 0]),
@@ -55,7 +56,7 @@ export const PLANET_SPOTS = [
   {
     id: "mailbox",
     kind: "mailbox",
-    title: "hello@pplclimb.ing",
+    title: "CONTACT",
     email: "hello@pplclimb.ing",
     subject: "hey ppl!",
     accent: "#f6df59",
