@@ -12,6 +12,8 @@ import styles from "./ShopDesktopMonomo.module.css";
 const MONOMO_GLB_PATH = "/models/monomo/monomo.glb";
 const EYE_BLINK_UV_OFFSET_X = 0.25;
 const DEFAULT_SHIRT_COLOR = "#191817";
+const CONTRAST_SHORTS_COLOR = "#25272d";
+const LIGHT_SHIRT_LUMA_THRESHOLD = 0.62;
 const CANVAS_DPR = [1, 1.5];
 const CANVAS_GL = {
   alpha: true,
@@ -138,13 +140,17 @@ function loadHtmlImage(src) {
   });
 }
 
-function sampleShirtFabricColor(img, fallbackHex = DEFAULT_SHIRT_COLOR) {
-  if (!img || typeof document === "undefined") return fallbackHex;
+function sampleShirtFabric(img, fallbackHex = DEFAULT_SHIRT_COLOR) {
+  if (!img || typeof document === "undefined") {
+    return { cssColor: fallbackHex, isLight: false };
+  }
   const probe = document.createElement("canvas");
   probe.width = 64;
   probe.height = 64;
   const pctx = probe.getContext("2d", { willReadFrequently: true });
-  if (!pctx) return fallbackHex;
+  if (!pctx) {
+    return { cssColor: fallbackHex, isLight: false };
+  }
 
   pctx.drawImage(img, 0, 0, 64, 64);
   const data = pctx.getImageData(0, 0, 64, 64).data;
@@ -174,14 +180,20 @@ function sampleShirtFabricColor(img, fallbackHex = DEFAULT_SHIRT_COLOR) {
     }
   }
 
-  if (hits === 0) return fallbackHex;
+  if (hits === 0) {
+    return { cssColor: fallbackHex, isLight: false };
+  }
   const r = Math.round(rSum / hits);
   const g = Math.round(gSum / hits);
   const b = Math.round(bSum / hits);
-  return `rgb(${r}, ${g}, ${b})`;
+  const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return {
+    cssColor: `rgb(${r}, ${g}, ${b})`,
+    isLight: luma > LIGHT_SHIRT_LUMA_THRESHOLD,
+  };
 }
 
-async function buildShirtAtlasTexture(frontSrc, backSrc, fallbackHex) {
+async function buildShirtAtlas(frontSrc, backSrc, fallbackHex) {
   const [frontImg, backImg] = await Promise.all([
     loadHtmlImage(frontSrc),
     backSrc && backSrc !== frontSrc ? loadHtmlImage(backSrc) : Promise.resolve(null),
@@ -198,7 +210,10 @@ async function buildShirtAtlasTexture(frontSrc, backSrc, fallbackHex) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  const fabricColor = sampleShirtFabricColor(resolvedFront, fallbackHex);
+  const { cssColor: fabricColor, isLight } = sampleShirtFabric(
+    resolvedFront,
+    fallbackHex
+  );
   ctx.fillStyle = fabricColor;
   ctx.fillRect(0, 0, size, size);
 
@@ -226,7 +241,7 @@ async function buildShirtAtlasTexture(frontSrc, backSrc, fallbackHex) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
-  return texture;
+  return { texture, isLight };
 }
 
 function DesktopTryOnMonomoModel({
@@ -248,6 +263,8 @@ function DesktopTryOnMonomoModel({
     clonedEyeMap,
     clonedShirtMat,
     clonedShirtGeo,
+    clonedShortsMat,
+    defaultShortsColor,
   } = useMemo(() => {
     const cloned = cloneSkinned(sourceScene);
     let head = null;
@@ -257,6 +274,8 @@ function DesktopTryOnMonomoModel({
     let eyeMap = null;
     let shirtMat = null;
     let shirtGeo = null;
+    let shortsMat = null;
+    let shortsDefaultColor = null;
 
     cloned.traverse((node) => {
       if (node.isBone) {
@@ -303,6 +322,13 @@ function DesktopTryOnMonomoModel({
             }
             return shirtMat;
           }
+          if (mat.name === "mat_shorts") {
+            if (!shortsMat) {
+              shortsMat = mat.clone();
+              shortsDefaultColor = shortsMat.color.clone();
+            }
+            return shortsMat;
+          }
           return mat;
         };
 
@@ -325,6 +351,8 @@ function DesktopTryOnMonomoModel({
       clonedEyeMap: eyeMap,
       clonedShirtMat: shirtMat,
       clonedShirtGeo: shirtGeo,
+      clonedShortsMat: shortsMat,
+      defaultShortsColor: shortsDefaultColor,
     };
   }, [sourceScene]);
 
@@ -351,6 +379,8 @@ function DesktopTryOnMonomoModel({
     antennaBones: [],
     eyeMap: null,
     shirtMat: null,
+    shortsMat: null,
+    defaultShortsColor: null,
     yaw: 0,
     pitch: 0,
     prevYaw: 0,
@@ -414,6 +444,8 @@ function DesktopTryOnMonomoModel({
     state.antennaBones = antennaBones;
     state.eyeMap = clonedEyeMap;
     state.shirtMat = clonedShirtMat;
+    state.shortsMat = clonedShortsMat;
+    state.defaultShortsColor = defaultShortsColor;
 
     const mixer = new THREE.AnimationMixer(modelScene);
 
@@ -447,6 +479,8 @@ function DesktopTryOnMonomoModel({
       state.antennaBones = [];
       state.eyeMap = null;
       state.shirtMat = null;
+      state.shortsMat = null;
+      state.defaultShortsColor = null;
     };
   }, [
     modelScene,
@@ -456,20 +490,34 @@ function DesktopTryOnMonomoModel({
     antennaBones,
     clonedEyeMap,
     clonedShirtMat,
+    clonedShortsMat,
+    defaultShortsColor,
   ]);
 
-  // Swap Monomo's 3D shirt texture & launch the back-showcase animation on t-shirt change
+  // Swap Monomo's 3D shirt texture (and contrast shorts for light tees) & launch BackShowcase
   useEffect(() => {
     let cancelled = false;
     const state = animRef.current;
     const shirtMat = state.shirtMat;
     if (!shirtMat) return;
 
+    const applyShortsContrast = (isLightShirt) => {
+      const shortsMat = state.shortsMat;
+      if (!shortsMat) return;
+      if (isLightShirt) {
+        shortsMat.color.set(CONTRAST_SHORTS_COLOR);
+      } else if (state.defaultShortsColor) {
+        shortsMat.color.copy(state.defaultShortsColor);
+      }
+      shortsMat.needsUpdate = true;
+    };
+
     if (!tryOnItem) {
       state.lastTriedSlug = null;
       shirtMat.map = null;
       shirtMat.color.set(DEFAULT_SHIRT_COLOR);
       shirtMat.needsUpdate = true;
+      applyShortsContrast(false);
       return;
     }
 
@@ -479,9 +527,10 @@ function DesktopTryOnMonomoModel({
 
     const cached = textureCacheRef.current.get(key);
     if (cached) {
-      shirtMat.map = cached;
+      shirtMat.map = cached.texture;
       shirtMat.color.set("#ffffff");
       shirtMat.needsUpdate = true;
+      applyShortsContrast(cached.isLight);
       if (isNewShirt) {
         triggerBackShowcase();
       }
@@ -491,24 +540,23 @@ function DesktopTryOnMonomoModel({
     const frontSrc = tryOnItem.primaryImg?.shopSrc || tryOnItem.primaryImg?.src;
     const backSrc = tryOnItem.hoverImg?.shopSrc || tryOnItem.hoverImg?.src;
 
-    buildShirtAtlasTexture(frontSrc, backSrc, tryOnItem.blobColor).then(
-      (tex) => {
-        if (!tex) return;
-        if (cancelled) {
-          tex.dispose();
-          return;
-        }
-        textureCacheRef.current.set(key, tex);
-        if (state.shirtMat) {
-          state.shirtMat.map = tex;
-          state.shirtMat.color.set("#ffffff");
-          state.shirtMat.needsUpdate = true;
-          if (isNewShirt) {
-            triggerBackShowcase();
-          }
+    buildShirtAtlas(frontSrc, backSrc, tryOnItem.blobColor).then((atlas) => {
+      if (!atlas) return;
+      if (cancelled) {
+        atlas.texture.dispose();
+        return;
+      }
+      textureCacheRef.current.set(key, atlas);
+      if (state.shirtMat) {
+        state.shirtMat.map = atlas.texture;
+        state.shirtMat.color.set("#ffffff");
+        state.shirtMat.needsUpdate = true;
+        applyShortsContrast(atlas.isLight);
+        if (isNewShirt) {
+          triggerBackShowcase();
         }
       }
-    );
+    });
 
     return () => {
       cancelled = true;
@@ -539,16 +587,17 @@ function DesktopTryOnMonomoModel({
   useEffect(() => {
     const cache = textureCacheRef.current;
     return () => {
-      for (const tex of cache.values()) {
-        tex.dispose();
+      for (const entry of cache.values()) {
+        entry.texture.dispose();
       }
       cache.clear();
       clonedEyeMap?.dispose();
       clonedEyeMat?.dispose();
       clonedShirtMat?.dispose();
       clonedShirtGeo?.dispose();
+      clonedShortsMat?.dispose();
     };
-  }, [clonedEyeMap, clonedEyeMat, clonedShirtMat, clonedShirtGeo]);
+  }, [clonedEyeMap, clonedEyeMat, clonedShirtMat, clonedShirtGeo, clonedShortsMat]);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
