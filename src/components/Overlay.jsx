@@ -21,8 +21,8 @@ export default function Overlay({ hash, isMobile = false, onClose }) {
 
   const embedSrc = hash
     ? isMobile
-      ? `https://www.youtube.com/embed/${hash}?autoplay=1&playsinline=0&rel=0`
-      : `https://www.youtube.com/embed/${hash}`
+      ? `https://www.youtube.com/embed/${hash}?autoplay=1&cc_load_policy=0&playsinline=0&rel=0`
+      : `https://www.youtube.com/embed/${hash}?autoplay=1&cc_load_policy=0&rel=0`
     : null;
 
   return (
