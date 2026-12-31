@@ -61,7 +61,7 @@
   background: transparent;
   border: none;
   font-family: var(--font-emotion-engine), sans-serif;
-  font-size: clamp(26px, 4.2vw, 42px);
+  font-size: clamp(26px, 3.6vw, 54px);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   text-align: center;

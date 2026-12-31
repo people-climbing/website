@@ -1,5 +1,8 @@
 .page {
   min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: transparent;
   color: #ffffff;
   font-family: var(--font-emotion-engine), sans-serif;
@@ -9,10 +12,23 @@
   z-index: 1;
 }
 
+.pageSplit {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 .page,
 .viewportOverlay,
 .viewportAuraAnchor,
 .grid,
+.splitLayout,
+.splitOrbitPane,
+.splitOrbitTrackSvg,
+.splitOrbitItem,
+.splitOrbitCard,
+.splitMonomoPane,
+.splitHoldBackdrop,
+.layoutToggle,
 .card,
 .emptyCell,
 .monomoCell,
@@ -108,6 +124,11 @@
   transform: scale(1.16);
 }
 
+.splitOrbitCard[data-focused="true"] .cardRingOverlay {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
 .cardRingSvg {
   width: 96%;
   height: 96%;
@@ -122,7 +143,8 @@
 
 .card:hover .cardRingSvg,
 .card:focus-visible .cardRingSvg,
-.mobileCard[data-focused="true"] .cardRingSvg {
+.mobileCard[data-focused="true"] .cardRingSvg,
+.splitOrbitCard[data-focused="true"] .cardRingSvg {
   animation-play-state: running;
 }
 
@@ -163,15 +185,19 @@
   }
 }
 
-/* 4x2 grid: 8 randomized climbing holds with items placed across both rows */
+/* 4x2 grid: fluidly scales from tablet through 1080p, 1440p, and 4K */
 .grid {
+  --shop-cell: clamp(150px, min(20.5vw, 37.5dvh), 460px);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 290px));
+  grid-template-columns: repeat(4, minmax(0, var(--shop-cell)));
   justify-content: center;
-  gap: 40px 32px;
-  padding: 24px 36px 72px;
-  max-width: 1360px;
-  margin: 0 auto;
+  align-content: center;
+  gap: clamp(20px, min(2.4vw, 3.6dvh), 48px) clamp(16px, 2.2vw, 44px);
+  padding: clamp(16px, 2.2dvh, 36px) clamp(20px, 2.8vw, 56px)
+    clamp(40px, 5dvh, 80px);
+  width: 100%;
+  max-width: min(94vw, 2100px);
+  margin: auto;
 }
 
 .card,
@@ -216,7 +242,7 @@
   justify-content: center;
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
     Consolas, monospace;
-  font-size: clamp(6px, 0.72vw, 8.5px);
+  font-size: clamp(5.5px, calc(var(--shop-cell, 290px) * 0.028), 13px);
   line-height: 1.02;
   letter-spacing: 0.02em;
   white-space: pre;
@@ -231,7 +257,8 @@
 
 .card:hover .itemHold,
 .card:focus-visible .itemHold,
-.mobileCard[data-focused="true"] .itemHold {
+.mobileCard[data-focused="true"] .itemHold,
+.splitOrbitCard[data-focused="true"] .itemHold {
   opacity: 0.92;
   transform: scale(1.72);
 }
@@ -250,6 +277,10 @@
   transform: scale(1.18);
 }
 
+.splitOrbitCard[data-focused="true"] .imageFrame {
+  transform: scale(1.08);
+}
+
 .card:hover .imageFrame,
 .card:focus-visible .imageFrame {
   transform: scale(1.3);
@@ -266,7 +297,8 @@
 
 .card:hover .primaryImg,
 .card:focus-visible .primaryImg,
-.mobileCard[data-focused="true"] .primaryImg {
+.mobileCard[data-focused="true"] .primaryImg,
+.splitOrbitCard[data-focused="true"] .primaryImg {
   opacity: 0;
 }
 
@@ -279,8 +311,219 @@
 
 .card:hover .hoverImg,
 .card:focus-visible .hoverImg,
-.mobileCard[data-focused="true"] .hoverImg {
+.mobileCard[data-focused="true"] .hoverImg,
+.splitOrbitCard[data-focused="true"] .hoverImg {
   opacity: 1;
+}
+
+/* Alternate Desktop Split View: 3D orbital ring of shirts on left, MoonBoard hold backdrop + draggable Monomo on right */
+.splitLayout {
+  position: relative;
+  z-index: 30;
+  width: 100%;
+  max-width: min(98vw, 2240px);
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 2.4vw, 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: stretch;
+  gap: clamp(12px, 2vw, 40px);
+}
+
+.splitOrbitPane {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: visible;
+  user-select: none;
+}
+
+.splitOrbitTrackSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.splitOrbitTrackPath {
+  fill: none;
+  stroke-width: 1.15;
+  stroke-dasharray: 4 7;
+  vector-effect: non-scaling-stroke;
+}
+
+.splitOrbitItem {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--shop-cell, 480px);
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.splitOrbitCard {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  cursor: pointer;
+}
+
+.splitOrbitCard .itemHold {
+  opacity: 0;
+  transform: scale(1.14);
+}
+
+.splitOrbitCard[data-focused="true"] .itemHold {
+  opacity: 0.78;
+  transform: scale(1.34);
+}
+
+.splitOrbitImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: brightness(var(--orbit-brightness, 1));
+  transition:
+    opacity 0.22s ease,
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.2s ease;
+}
+
+.splitOrbitCard[data-focused="false"]:hover .splitOrbitImg,
+.splitOrbitCard[data-focused="false"]:focus-visible .splitOrbitImg {
+  filter: brightness(1.04);
+  transform: scale(1.06);
+}
+
+.splitOrbitCard[data-focused="true"]:hover .splitOrbitImg {
+  transform: scale(1.03);
+}
+
+.splitOrbitCard:focus-visible {
+  outline: none;
+}
+
+.splitOrbitCard:focus-visible .imageFrame {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+
+.splitMonomoPane {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.splitHoldBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  padding: clamp(16px, 2.6dvh, 40px) clamp(16px, 2.2vw, 44px);
+  gap: clamp(8px, 1.2vw, 24px);
+  align-items: center;
+  justify-items: center;
+  pointer-events: none;
+  user-select: none;
+  color: rgba(255, 255, 255, 0.5);
+  opacity: 0.24;
+  transition: color 0.3s ease;
+}
+
+.splitHoldCell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.splitHoldArt {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-size: clamp(3px, min(0.32vw, 0.56dvh), 9.5px);
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+
+.splitMonomoStage {
+  position: relative;
+  z-index: 2;
+  width: clamp(260px, min(42vw, 76dvh), 780px);
+  height: clamp(280px, min(44vw, 78dvh), 800px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.layoutToggle {
+  position: fixed;
+  right: clamp(18px, 2.2vw, 36px);
+  bottom: clamp(18px, 2.2dvh, 32px);
+  z-index: 80;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.layoutToggle svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  display: block;
+}
+
+.layoutToggle:hover,
+.layoutToggle:focus-visible {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.layoutToggle:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.layoutToggle:active {
+  transform: scale(0.95);
 }
 
 /* Mobile vertical snap carousel (hidden on desktop) */
@@ -290,6 +533,7 @@
 
 @media (max-width: 1024px) {
   .grid {
+    --shop-cell: clamp(145px, 21vw, 230px);
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 24px 16px;
     padding: 16px 20px 56px;
@@ -297,8 +541,13 @@
 }
 
 @media (max-width: 850px) {
-  .grid {
+  .grid,
+  .splitLayout {
     padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .layoutToggle {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -311,7 +560,10 @@
     overflow: hidden;
   }
 
-  .grid {
+  .grid,
+  .splitLayout,
+  .splitHoldBackdrop,
+  .layoutToggle {
     display: none;
   }
 

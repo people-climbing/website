@@ -30,7 +30,7 @@
 }
 
 .card {
-  width: min(100%, 540px);
+  width: min(100%, 600px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -102,4 +102,10 @@
   border-color: #ffffff;
   background: rgba(255, 255, 255, 0.08);
   text-shadow: var(--text-glow-strong);
+}
+
+@media (max-width: 850px) {
+  .main {
+    padding: 24px 16px calc(96px + env(safe-area-inset-bottom, 0px));
+  }
 }

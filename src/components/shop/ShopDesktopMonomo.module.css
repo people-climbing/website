@@ -10,8 +10,19 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   filter: none;
   text-shadow: none;
+}
+
+.stageDraggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.stageDragging {
+  cursor: grabbing;
 }
 
 .stage:focus-visible {

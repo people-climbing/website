@@ -26,11 +26,11 @@
   z-index: 10;
   flex: 1;
   width: 100%;
-  max-width: 1120px;
+  max-width: clamp(1040px, 68vw, 1320px);
   margin: 0 auto;
-  padding: 12px 24px 64px;
+  padding: 20px clamp(24px, 3vw, 48px) 64px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
 }
 
@@ -328,6 +328,7 @@
 
 @media (max-width: 850px) {
   .main {
+    align-items: flex-start;
     padding: 20px 16px calc(92px + env(safe-area-inset-bottom, 0px));
   }
 

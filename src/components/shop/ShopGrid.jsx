@@ -17,6 +17,7 @@ import { usePageLoadingLock } from "@/components/layout/PageTransition";
 import { useCart } from "@/components/shop/CartProvider";
 import ShopCarouselMonomo from "@/components/shop/ShopCarouselMonomo";
 import ShopDesktopMonomo from "@/components/shop/ShopDesktopMonomo";
+import ShopSplitOrbit from "@/components/shop/ShopSplitOrbit";
 import SiteHeader from "@/components/layout/SiteHeader";
 import { useMediaQuery } from "@/hooks/useBrowserState";
 import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
@@ -25,6 +26,7 @@ import styles from "@/app/shop/page.module.css";
 const GRID_COLS = 4;
 const ITEMS_PER_ROW = 2;
 const MIN_ROWS = 2;
+const SPLIT_BACKDROP_HOLD_COUNT = 40; // 8 x 5 full-viewport MoonBoard grid
 const PREFERRED_MONOMO_SLOTS = [6, 1, 5, 2];
 const emptySubscribe = () => () => {};
 
@@ -145,6 +147,7 @@ export default function ShopGrid({ catalogItems = [] }) {
           seed: idx * 1.37,
           hoverColor: palette.wash,
           blobColor: palette.ascii,
+          accentColor: palette.accent,
           ringText: item.title.toUpperCase(),
           primaryImg,
           hoverImg,
@@ -155,13 +158,16 @@ export default function ShopGrid({ catalogItems = [] }) {
 
   const rowCount = Math.max(MIN_ROWS, Math.ceil(items.length / ITEMS_PER_ROW));
   const slotCount = rowCount * GRID_COLS;
+  const totalHoldCount = Math.max(slotCount, SPLIT_BACKDROP_HOLD_COUNT);
 
   const [holdIndices, setHoldIndices] = useState(() =>
-    Array.from({ length: slotCount }, (_, idx) => idx % CLIMBING_HOLD_COUNT)
+    Array.from({ length: totalHoldCount }, (_, idx) => idx % CLIMBING_HOLD_COUNT)
   );
   const [hoveredId, setHoveredId] = useState(null);
   const [lastHoveredId, setLastHoveredId] = useState(() => items[0]?.id || null);
   const [tryOnId, setTryOnId] = useState(null);
+  const [desktopLayout, setDesktopLayout] = useState("grid"); // "grid" | "split"
+  const [splitFocusedId, setSplitFocusedId] = useState(() => items[0]?.id || null);
   const [auraOrigin, setAuraOrigin] = useState({ x: "50vw", y: "50vh" });
   const { isOpen: isCartOpen } = useCart();
   const isMobile = useMediaQuery("(max-width: 768px)");
@@ -175,6 +181,12 @@ export default function ShopGrid({ catalogItems = [] }) {
   const focusedIdRef = useRef(items[0]?.id || null);
   const carouselRef = useRef(null);
   const slideRefs = useRef([]);
+  const splitLayoutRef = useRef(null);
+
+  const handleSplitFocusChange = useCallback((nextId) => {
+    setSplitFocusedId(nextId);
+    setTryOnId(nextId);
+  }, []);
 
   const handleMonomoReady = useCallback(() => {
     setMonomoReady(true);
@@ -191,10 +203,10 @@ export default function ShopGrid({ catalogItems = [] }) {
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
-      setHoldIndices(pickRandomHolds(slotCount));
+      setHoldIndices(pickRandomHolds(totalHoldCount));
     });
     return () => cancelAnimationFrame(rafId);
-  }, [slotCount]);
+  }, [totalHoldCount]);
 
   useEffect(() => {
     const container = carouselRef.current;
@@ -301,23 +313,43 @@ export default function ShopGrid({ catalogItems = [] }) {
 
   // If desktop somehow has no empty cell for Monomo, release the loading lock immediately
   useEffect(() => {
-    if (mounted && !isMobile && monomoSlotIdx < 0) {
+    if (mounted && !isMobile && desktopLayout === "grid" && monomoSlotIdx < 0) {
       const rafId = requestAnimationFrame(() => setMonomoReady(true));
       return () => cancelAnimationFrame(rafId);
     }
-  }, [mounted, isMobile, monomoSlotIdx]);
+  }, [mounted, isMobile, desktopLayout, monomoSlotIdx]);
 
+  const splitHoldAsciiByIdx = useMemo(
+    () =>
+      items.map((_, idx) =>
+        getClimbingHold(
+          holdIndices[idx % holdIndices.length] ?? idx % CLIMBING_HOLD_COUNT
+        )
+      ),
+    [items, holdIndices]
+  );
+
+  const isSplitDesktop = !isMobile && desktopLayout === "split";
   const hoveredItem = hoveredId
     ? items.find((item) => item.id === hoveredId) || null
     : null;
-  const tryOnItem = tryOnId
-    ? items.find((item) => item.id === tryOnId) || null
+  const splitFocusedItem = splitFocusedId
+    ? items.find((item) => item.id === splitFocusedId) || null
+    : items[0] || null;
+  const activeDesktopTryOnId = isSplitDesktop ? splitFocusedId : tryOnId;
+  const tryOnItem = activeDesktopTryOnId
+    ? items.find((item) => item.id === activeDesktopTryOnId) || null
     : null;
 
   const desktopLookTarget = useMemo(() => {
     if (isCartOpen) {
       return { dx: 1.35, dy: -1.35 };
     }
+
+    if (isSplitDesktop) {
+      return { dx: -1.15, dy: 0 };
+    }
+
     if (!hoveredId || monomoSlotIdx < 0) return null;
     const hoveredSlotIdx = gridSlots.findIndex((slot) => slot?.id === hoveredId);
     if (hoveredSlotIdx < 0) return null;
@@ -325,10 +357,18 @@ export default function ShopGrid({ catalogItems = [] }) {
       dx: (hoveredSlotIdx % GRID_COLS) - (monomoSlotIdx % GRID_COLS),
       dy: Math.floor(hoveredSlotIdx / GRID_COLS) - Math.floor(monomoSlotIdx / GRID_COLS),
     };
-  }, [isCartOpen, gridSlots, hoveredId, monomoSlotIdx]);
+  }, [isCartOpen, isSplitDesktop, gridSlots, hoveredId, monomoSlotIdx]);
 
-  const activeEffectId = isMobile ? focusedId : hoveredId;
-  const displayEffectId = isMobile ? focusedId : lastHoveredId;
+  const activeEffectId = isMobile
+    ? focusedId
+    : isSplitDesktop
+      ? splitFocusedId
+      : hoveredId;
+  const displayEffectId = isMobile
+    ? focusedId
+    : isSplitDesktop
+      ? splitFocusedId
+      : lastHoveredId;
   const activeItem =
     items.find((item) => item.id === (activeEffectId || displayEffectId)) ||
     items[0];
@@ -354,7 +394,9 @@ export default function ShopGrid({ catalogItems = [] }) {
   };
 
   return (
-    <div className={styles.page}>
+    <div
+      className={`${styles.page} ${isSplitDesktop ? styles.pageSplit : ""}`}
+    >
       {/* Full-viewport softened color wash + expanding ASCII aura */}
       {activeItem && (
         <div
@@ -362,8 +404,16 @@ export default function ShopGrid({ catalogItems = [] }) {
           data-visible={activeEffectId !== null}
           style={{
             "--hover-color": activeItem.hoverColor,
-            "--aura-x": isMobile ? "50vw" : auraOrigin.x,
-            "--aura-y": isMobile ? "50vh" : auraOrigin.y,
+            "--aura-x": isMobile
+              ? "50vw"
+              : isSplitDesktop
+                ? "29vw"
+                : auraOrigin.x,
+            "--aura-y": isMobile
+              ? "50vh"
+              : isSplitDesktop
+                ? "56vh"
+                : auraOrigin.y,
           }}
           aria-hidden="true"
         >
@@ -381,10 +431,37 @@ export default function ShopGrid({ catalogItems = [] }) {
         </div>
       )}
 
-      <SiteHeader showCart />
+      {/* Full-viewport evenly-spaced MoonBoard ASCII hold grid behind the orbital split view */}
+      {isSplitDesktop && (
+        <div
+          className={styles.splitHoldBackdrop}
+          style={
+            splitFocusedItem
+              ? { color: splitFocusedItem.blobColor }
+              : undefined
+          }
+          aria-hidden="true"
+        >
+          {Array.from({ length: SPLIT_BACKDROP_HOLD_COUNT }, (_, idx) => (
+            <div
+              key={`backdrop-hold-${idx}`}
+              className={styles.splitHoldCell}
+            >
+              <pre className={styles.splitHoldArt}>
+                {getClimbingHold(
+                  holdIndices[idx % holdIndices.length] ??
+                    idx % CLIMBING_HOLD_COUNT
+                )}
+              </pre>
+            </div>
+          ))}
+        </div>
+      )}
 
-      {/* Desktop / Tablet 4-column alternating hold grid (unmounted on mobile after hydration) */}
-      {!isMobile && (
+      <SiteHeader fixed={isSplitDesktop} showCart />
+
+      {/* Desktop / Tablet views (unmounted on mobile after hydration) */}
+      {!isMobile && desktopLayout === "grid" && (
         <main className={styles.grid}>
           {gridSlots.map((item, slotIdx) => {
             const holdAscii = getClimbingHold(
@@ -462,6 +539,87 @@ export default function ShopGrid({ catalogItems = [] }) {
             );
           })}
         </main>
+      )}
+
+      {/* Alternate Desktop Split View: 3D orbital ring of shirts on left, MoonBoard hold backdrop + draggable Monomo on right */}
+      {!isMobile && desktopLayout === "split" && (
+        <main ref={splitLayoutRef} className={styles.splitLayout}>
+          <ShopSplitOrbit
+            items={items}
+            holdAsciiByIdx={splitHoldAsciiByIdx}
+            focusedId={splitFocusedId}
+            onFocusChange={handleSplitFocusChange}
+            wheelContainerRef={splitLayoutRef}
+          />
+
+          <div className={styles.splitMonomoPane}>
+            <div className={styles.splitMonomoStage}>
+              {mounted && !isMobile && (
+                <ShopDesktopMonomo
+                  lookTarget={desktopLookTarget}
+                  tryOnItem={tryOnItem}
+                  accentColor={
+                    splitFocusedItem?.blobColor ||
+                    tryOnItem?.blobColor ||
+                    "#9cc8ff"
+                  }
+                  isCartOpen={isCartOpen}
+                  interactiveRotate
+                  onReady={handleMonomoReady}
+                />
+              )}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* Desktop layout toggle button (bottom-right corner) */}
+      {mounted && !isMobile && (
+        <button
+          type="button"
+          className={styles.layoutToggle}
+          onClick={() => {
+            setHoveredId(null);
+            setDesktopLayout((prev) => {
+              const next = prev === "grid" ? "split" : "grid";
+              if (next === "split") {
+                const startId = tryOnId || items[0]?.id || null;
+                setSplitFocusedId(startId);
+                if (startId) setTryOnId(startId);
+              }
+              return next;
+            });
+          }}
+          aria-label={
+            desktopLayout === "grid"
+              ? "Switch to orbital split view with Monomo on the right"
+              : "Switch to full grid view"
+          }
+          title={
+            desktopLayout === "grid"
+              ? "Orbit split view"
+              : "Full grid view"
+          }
+        >
+          {desktopLayout === "grid" ? (
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <ellipse cx="6.25" cy="9.5" rx="4.25" ry="5.5" opacity="0.55" />
+              <circle cx="6.25" cy="14.5" r="1.75" fill="currentColor" />
+              <rect x="12.5" y="3" width="5" height="14" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="2.25" y="4.5" width="3.2" height="4.5" />
+              <rect x="6.5" y="4.5" width="3.2" height="4.5" />
+              <rect x="10.75" y="4.5" width="3.2" height="4.5" />
+              <rect x="15" y="4.5" width="2.75" height="4.5" />
+              <rect x="2.25" y="11" width="3.2" height="4.5" />
+              <rect x="6.5" y="11" width="3.2" height="4.5" />
+              <rect x="10.75" y="11" width="3.2" height="4.5" />
+              <rect x="15" y="11" width="2.75" height="4.5" />
+            </svg>
+          )}
+        </button>
       )}
 
       {/* Mobile vertical snap carousel (unmounted on desktop after hydration) */}

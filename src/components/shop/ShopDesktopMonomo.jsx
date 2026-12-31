@@ -21,8 +21,8 @@ const CANVAS_GL = {
   powerPreference: "high-performance",
 };
 const CAMERA_CONFIG = {
-  position: [0, 0.08, 4.15],
-  fov: 35,
+  position: [0, 0.02, 4.65],
+  fov: 36,
   near: 0.1,
   far: 20,
 };
@@ -36,10 +36,12 @@ const SPIN_TO_BACK_SEC = 0.42;
 const HOLD_BACK_SEC = 1.45;
 const SPIN_TO_FRONT_SEC = 0.45;
 
-// Strict torso print-panel bounds on o-shirt (sleeves flare out past |x| > 0.128)
-const TORSO_HALF_W = 0.126;
-const TORSO_MIN_Y = 0.608;
-const TORSO_MAX_Y = 0.866;
+// Pure outer-surface torso print-panel bounds on o-shirt (matching flat front/back
+// outer shell strictly inside the sleeves, collar, shoulder top, and inner lining)
+const TORSO_HALF_W = 0.122;
+const TORSO_MIN_Y = 0.602;
+const TORSO_MAX_Y = 0.855;
+const DRAG_RADIANS_PER_PX = 0.012;
 
 /**
  * Convert a cloned `o-shirt` geometry to non-indexed triangles and assign
@@ -51,7 +53,7 @@ const TORSO_MAX_Y = 0.866;
  * - Right half (u in [0.56, 0.94]): back torso print
  * - Bottom-left corner (0.015, 0.015): pure solid shirt fabric for sleeves & seams
  */
-function buildIsolatedShirtGeometry(sourceGeometry) {
+function buildIsolatedShirtGeometry(sourceGeometry, skeleton = null) {
   const geometry = sourceGeometry.index
     ? sourceGeometry.toNonIndexed()
     : sourceGeometry.clone();
@@ -60,27 +62,75 @@ function buildIsolatedShirtGeometry(sourceGeometry) {
   const normAttr = geometry.attributes.normal;
   if (!posAttr || !normAttr) return geometry;
 
+  const skinIndexAttr = geometry.attributes.skinIndex;
+  const skinWeightAttr = geometry.attributes.skinWeight;
+  const armBoneIndices = new Set();
+  if (skeleton?.bones) {
+    skeleton.bones.forEach((bone, idx) => {
+      if (/^arm\./i.test(bone.name)) {
+        armBoneIndices.add(idx);
+      }
+    });
+  }
+
+  const isArmWeightedVertex = (vIdx) => {
+    if (!skinIndexAttr || !skinWeightAttr || armBoneIndices.size === 0) {
+      return false;
+    }
+    let armWeight = 0;
+    const j0 = skinIndexAttr.getX(vIdx);
+    const j1 = skinIndexAttr.getY(vIdx);
+    const j2 = skinIndexAttr.getZ(vIdx);
+    const j3 = skinIndexAttr.getW(vIdx);
+    if (armBoneIndices.has(j0)) armWeight += skinWeightAttr.getX(vIdx);
+    if (armBoneIndices.has(j1)) armWeight += skinWeightAttr.getY(vIdx);
+    if (armBoneIndices.has(j2)) armWeight += skinWeightAttr.getZ(vIdx);
+    if (armBoneIndices.has(j3)) armWeight += skinWeightAttr.getW(vIdx);
+    return armWeight > 0.01;
+  };
+
   const count = posAttr.count;
   const uvs = new Float32Array(count * 2);
 
   for (let i = 0; i < count; i += 3) {
+    const touchesSleeve =
+      isArmWeightedVertex(i) ||
+      isArmWeightedVertex(i + 1) ||
+      isArmWeightedVertex(i + 2);
+
     const x0 = posAttr.getX(i);
     const y0 = posAttr.getY(i);
+    const z0 = posAttr.getZ(i);
     const x1 = posAttr.getX(i + 1);
     const y1 = posAttr.getY(i + 1);
+    const z1 = posAttr.getZ(i + 1);
     const x2 = posAttr.getX(i + 2);
     const y2 = posAttr.getY(i + 2);
+    const z2 = posAttr.getZ(i + 2);
 
+    const avgNy =
+      (normAttr.getY(i) + normAttr.getY(i + 1) + normAttr.getY(i + 2)) / 3;
     const avgNz =
       (normAttr.getZ(i) + normAttr.getZ(i + 1) + normAttr.getZ(i + 2)) / 3;
     const maxAbsX = Math.max(Math.abs(x0), Math.abs(x1), Math.abs(x2));
     const cy = (y0 + y1 + y2) / 3;
+    const cz = (z0 + z1 + z2) / 3;
+
+    // Require position Z and normal Z to agree so the solidified inner lining
+    // walls (and upward-facing shoulder tops) NEVER receive front/back prints!
+    const isOuterFront = cz > 0.04 && avgNz > 0.45;
+    const isOuterBack = cz < -0.04 && avgNz < -0.45;
 
     const inTorsoPanel =
-      maxAbsX <= TORSO_HALF_W && cy >= TORSO_MIN_Y && cy <= TORSO_MAX_Y;
+      !touchesSleeve &&
+      maxAbsX <= TORSO_HALF_W &&
+      Math.abs(avgNy) <= 0.55 &&
+      cy >= TORSO_MIN_Y &&
+      cy <= TORSO_MAX_Y &&
+      (isOuterFront || isOuterBack);
 
-    if (inTorsoPanel && Math.abs(avgNz) > 0.38) {
-      const isFront = avgNz > 0;
+    if (inTorsoPanel) {
+      const isFront = isOuterFront;
       const xs = [x0, x1, x2];
       const ys = [y0, y1, y2];
 
@@ -202,7 +252,7 @@ async function buildShirtAtlas(frontSrc, backSrc, fallbackHex) {
   const resolvedBack = backImg || frontImg;
   if (!resolvedFront || typeof document === "undefined") return null;
 
-  const size = 512;
+  const size = 1024;
   const half = size / 2;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -217,29 +267,53 @@ async function buildShirtAtlas(frontSrc, backSrc, fallbackHex) {
   ctx.fillStyle = fabricColor;
   ctx.fillRect(0, 0, size, size);
 
-  const drawTorsoCrop = (img, dstX, dstW) => {
+  const drawTorsoCrop = (img, dstX, dstW, { srcTop, srcHeight, dstTop, dstHeight }) => {
     if (!img) return;
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
     if (!iw || !ih) return;
-    // Crop strictly inside the shirt torso so sleeves/margins stay pure fabric color
-    const sx = iw * 0.26;
-    const sy = ih * 0.17;
-    const sw = iw * 0.48;
-    const sh = ih * 0.65;
-    ctx.drawImage(img, sx, sy, sw, sh, dstX + 20, 24, dstW - 40, size - 48);
+    // Crop strictly inside the shirt torso with generous solid-fabric margin around all 4 edges
+    // so the mesh collar/shoulder/sleeve seams only ever sample solid fabric color (zero jaggies!)
+    const sx = iw * 0.25;
+    const sy = ih * srcTop;
+    const sw = iw * 0.5;
+    const sh = ih * srcHeight;
+    const sidePad = Math.round(dstW * 0.15);
+    const drawW = dstW - sidePad * 2;
+    ctx.drawImage(
+      img,
+      sx,
+      sy,
+      sw,
+      sh,
+      dstX + sidePad,
+      Math.round(size * dstTop),
+      drawW,
+      Math.round(size * dstHeight)
+    );
   };
 
-  drawTorsoCrop(resolvedFront, 0, half);
-  drawTorsoCrop(resolvedBack, half, half);
+  // Start the front crop below the scoop collar & inside neck tag (y >= 0.24) so tags never print on Monomo's chest
+  drawTorsoCrop(resolvedFront, 0, half, {
+    srcTop: 0.24,
+    srcHeight: 0.62,
+    dstTop: 0.2,
+    dstHeight: 0.66,
+  });
+  drawTorsoCrop(resolvedBack, half, half, {
+    srcTop: 0.15,
+    srcHeight: 0.66,
+    dstTop: 0.16,
+    dstHeight: 0.72,
+  });
 
   // Solid fabric swatch at bottom-left corner (UV 0.015, 0.015 with flipY=true)
   ctx.fillStyle = fabricColor;
-  ctx.fillRect(0, size - 28, 28, 28);
+  ctx.fillRect(0, size - 48, 48, 48);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return { texture, isLight };
 }
@@ -250,6 +324,7 @@ function DesktopTryOnMonomoModel({
   isSelfHovered,
   isCartOpen,
   showcaseToken,
+  dragStateRef,
   onReady,
 }) {
   const { scene: sourceScene, animations } = useGLTF(MONOMO_GLB_PATH);
@@ -298,7 +373,7 @@ function DesktopTryOnMonomoModel({
         }
 
         if (node.name === "o-shirt" && node.geometry) {
-          shirtGeo = buildIsolatedShirtGeometry(node.geometry);
+          shirtGeo = buildIsolatedShirtGeometry(node.geometry, node.skeleton);
           node.geometry = shirtGeo;
         }
 
@@ -387,10 +462,16 @@ function DesktopTryOnMonomoModel({
     bendZ: 0,
     velZ: 0,
     popEnergy: 0,
-    // Back-showcase choreography state: idle -> spinToBack -> holdBack -> spinToFront
+    // Back-showcase & manual-drag rotation state (owned locally by model)
     showcasePhase: "idle",
     showcaseTimer: 0,
     spinAngle: 0,
+    showcaseStartAngle: 0,
+    manualTarget: 0,
+    manualVel: 0,
+    wasDragging: false,
+    lastDragSeq: 0,
+    lastResetToken: 0,
     backWeight: 0,
     lastShowcaseToken: 0,
     lastTriedSlug: null,
@@ -410,23 +491,31 @@ function DesktopTryOnMonomoModel({
 
   const triggerBackShowcase = useCallback(() => {
     const state = animRef.current;
+    if (dragStateRef?.current?.isDragging) return;
     state.popEnergy = 1;
 
     if (state.showcasePhase === "holdBack") {
-      // Already facing back — refresh hold cleanly so the new back design gets full screen time
       state.showcaseTimer = 0;
       return;
     }
 
     if (state.showcasePhase === "spinToFront") {
-      // Smoothly reverse from current angle back toward 180° without snapping
       const progress = THREE.MathUtils.clamp(state.spinAngle / Math.PI, 0, 1);
       state.showcasePhase = "spinToBack";
+      state.showcaseStartAngle = 0;
       state.showcaseTimer = progress * SPIN_TO_BACK_SEC;
       return;
     }
 
     if (state.showcasePhase === "idle") {
+      const wrapped =
+        ((state.spinAngle + Math.PI) % (Math.PI * 2) + Math.PI * 2) %
+          (Math.PI * 2) -
+        Math.PI;
+      state.spinAngle = wrapped;
+      state.manualTarget = wrapped;
+      state.manualVel = 0;
+      state.showcaseStartAngle = wrapped;
       state.showcasePhase = "spinToBack";
       state.showcaseTimer = 0;
       if (state.backAction) {
@@ -434,7 +523,7 @@ function DesktopTryOnMonomoModel({
         state.backAction.play();
       }
     }
-  }, []);
+  }, [dragStateRef]);
 
   // Set up AnimationMixer with Idle + BackShowcase clips
   useEffect(() => {
@@ -612,13 +701,48 @@ function DesktopTryOnMonomoModel({
       }
     }
 
-    // 1. Advance 180° back-showcase state machine (spin -> hold pose -> spin back)
+    // 1. Read immutable pointer-drag input (parent) and advance local rotation/showcase physics
+    const drag = dragStateRef?.current;
+    const isDraggingNow = Boolean(drag?.isDragging);
+
+    if (drag) {
+      if (drag.resetToken !== anim.lastResetToken) {
+        anim.lastResetToken = drag.resetToken;
+        anim.showcasePhase = "idle";
+        anim.showcaseTimer = 0;
+        anim.manualTarget = 0;
+        anim.manualVel = 0;
+      }
+
+      if (isDraggingNow && !anim.wasDragging) {
+        // Grabbed Monomo: seamlessly inherit current angle (even mid-showcase)
+        anim.showcasePhase = "idle";
+        anim.showcaseTimer = 0;
+        anim.manualTarget = anim.spinAngle;
+        anim.manualVel = 0;
+        anim.lastDragSeq = drag.cumAngle;
+      } else if (isDraggingNow) {
+        const delta = drag.cumAngle - anim.lastDragSeq;
+        anim.lastDragSeq = drag.cumAngle;
+        anim.manualTarget += delta;
+      } else if (!isDraggingNow && anim.wasDragging) {
+        // Released Monomo: inherit release angular velocity for smooth glide
+        anim.manualVel = drag.releaseVelocity;
+      }
+      anim.wasDragging = isDraggingNow;
+    }
+
     let targetBackWeight = 0;
-    if (anim.showcasePhase === "spinToBack") {
+    if (isDraggingNow) {
+      const follow = 1 - Math.exp(-22 * dt);
+      anim.spinAngle = THREE.MathUtils.lerp(anim.spinAngle, anim.manualTarget, follow);
+      targetBackWeight = 0;
+    } else if (anim.showcasePhase === "spinToBack") {
       anim.showcaseTimer += dt;
       const p = THREE.MathUtils.clamp(anim.showcaseTimer / SPIN_TO_BACK_SEC, 0, 1);
       const ease = 0.5 - 0.5 * Math.cos(p * Math.PI);
-      anim.spinAngle = ease * Math.PI;
+      const targetBack = anim.showcaseStartAngle < 0 ? -Math.PI : Math.PI;
+      anim.spinAngle = THREE.MathUtils.lerp(anim.showcaseStartAngle, targetBack, ease);
       targetBackWeight = ease;
       if (p >= 1) {
         anim.showcasePhase = "holdBack";
@@ -643,8 +767,24 @@ function DesktopTryOnMonomoModel({
         anim.showcasePhase = "idle";
         anim.showcaseTimer = 0;
         anim.spinAngle = 0;
+        anim.manualTarget = 0;
+        anim.manualVel = 0;
         targetBackWeight = 0;
       }
+    } else if (drag) {
+      // Smooth inertia glide after releasing a manual drag (or smooth reset to 0)
+      if (Math.abs(anim.manualVel) > 0.002) {
+        anim.manualTarget += anim.manualVel * dt;
+        anim.manualVel *= Math.exp(-5.5 * dt);
+      } else {
+        anim.manualVel = 0;
+      }
+      const follow = 1 - Math.exp(-14 * dt);
+      anim.spinAngle = THREE.MathUtils.lerp(anim.spinAngle, anim.manualTarget, follow);
+      if (Math.abs(anim.manualTarget - anim.spinAngle) < 0.0005 && anim.manualVel === 0) {
+        anim.spinAngle = anim.manualTarget;
+      }
+      targetBackWeight = 0;
     } else {
       anim.spinAngle = 0;
       targetBackWeight = 0;
@@ -665,11 +805,18 @@ function DesktopTryOnMonomoModel({
       anim.mixer.update(dt);
     }
 
-    // 2. Smoothly turn head & torso toward hovered shirt or open cart drawer (faded out during BackShowcase)
+    // 2. Smoothly turn head & torso toward hovered shirt or open cart drawer
+    // (faded out during BackShowcase or when manually rotated to face backward)
     const isShowcasing = anim.showcasePhase !== "idle";
+    const frontFacing = Math.max(0, Math.cos(anim.spinAngle));
     let targetYaw = 0;
     let targetPitch = 0;
-    if (lookTarget && (isCartOpen || !isSelfHovered) && !isShowcasing) {
+    if (
+      lookTarget &&
+      (isCartOpen || !isSelfHovered) &&
+      !isShowcasing &&
+      !drag?.isDragging
+    ) {
       targetYaw = THREE.MathUtils.clamp(lookTarget.dx * 0.44, -0.74, 0.74);
       const maxUpPitch = isCartOpen ? 0.56 : 0.46;
       targetPitch = THREE.MathUtils.clamp(
@@ -683,7 +830,7 @@ function DesktopTryOnMonomoModel({
     anim.yaw = THREE.MathUtils.lerp(anim.yaw, targetYaw, lookDamp);
     anim.pitch = THREE.MathUtils.lerp(anim.pitch, targetPitch, lookDamp);
 
-    const lookInfluence = 1 - anim.backWeight;
+    const lookInfluence = (1 - anim.backWeight) * frontFacing;
     if (lookInfluence > 0.01) {
       if (anim.torsoUpperBone) {
         scratch.euler.set(
@@ -776,72 +923,176 @@ export default function ShopDesktopMonomo({
   tryOnItem = null,
   accentColor = "#9cc8ff",
   isCartOpen = false,
+  interactiveRotate = false,
   paused = false,
   onReady,
 }) {
   const isTabHidden = useDocumentHidden();
   const [isSelfHovered, setIsSelfHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [showcaseToken, setShowcaseToken] = useState(0);
 
+  const dragStateRef = useRef({
+    isDragging: false,
+    pointerId: null,
+    lastX: 0,
+    lastTime: 0,
+    cumAngle: 0,
+    liveVelocity: 0,
+    releaseVelocity: 0,
+    resetToken: 0,
+  });
+
   const handleClick = useCallback(() => {
+    if (interactiveRotate) return;
     setShowcaseToken((n) => n + 1);
+  }, [interactiveRotate]);
+
+  const handlePointerDown = useCallback(
+    (event) => {
+      if (!interactiveRotate || event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const drag = dragStateRef.current;
+      drag.isDragging = true;
+      drag.pointerId = event.pointerId;
+      drag.lastX = event.clientX;
+      drag.lastTime = performance.now();
+      drag.liveVelocity = 0;
+      drag.releaseVelocity = 0;
+      setIsDragging(true);
+    },
+    [interactiveRotate]
+  );
+
+  const handlePointerMove = useCallback(
+    (event) => {
+      const drag = dragStateRef.current;
+      if (!interactiveRotate || !drag.isDragging || drag.pointerId !== event.pointerId) {
+        return;
+      }
+      const now = performance.now();
+      const dx = event.clientX - drag.lastX;
+      const dt = Math.max(0.008, (now - drag.lastTime) / 1000);
+      drag.lastX = event.clientX;
+      drag.lastTime = now;
+
+      const deltaAngle = dx * DRAG_RADIANS_PER_PX;
+      drag.cumAngle += deltaAngle;
+      const instVel = THREE.MathUtils.clamp(deltaAngle / dt, -14, 14);
+      drag.liveVelocity = drag.liveVelocity * 0.45 + instVel * 0.55;
+    },
+    [interactiveRotate]
+  );
+
+  const endDrag = useCallback((event) => {
+    const drag = dragStateRef.current;
+    if (!drag.isDragging || drag.pointerId !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    drag.releaseVelocity =
+      performance.now() - drag.lastTime > 80 ? 0 : drag.liveVelocity;
+    drag.isDragging = false;
+    drag.pointerId = null;
+    setIsDragging(false);
   }, []);
 
+  const handleDoubleClick = useCallback(() => {
+    if (!interactiveRotate) return;
+    dragStateRef.current.resetToken += 1;
+  }, [interactiveRotate]);
+
   const shouldAnimate = !isTabHidden && !paused;
+  const stageClassName = [
+    styles.stage,
+    interactiveRotate ? styles.stageDraggable : "",
+    isDragging ? styles.stageDragging : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const label = interactiveRotate
+    ? tryOnItem
+      ? `Monomo wearing ${tryOnItem.title} — drag to rotate`
+      : "Monomo — drag to rotate"
+    : tryOnItem
+      ? `Monomo wearing ${tryOnItem.title} — click to see back`
+      : "Monomo — click to show off";
+
+  const content = (
+    <Canvas
+      className={styles.canvas}
+      dpr={CANVAS_DPR}
+      frameloop={shouldAnimate ? "always" : "demand"}
+      gl={CANVAS_GL}
+      camera={CAMERA_CONFIG}
+    >
+      <Suspense fallback={null}>
+        <ambientLight intensity={0.54} />
+        <hemisphereLight args={HEMI_ARGS} />
+        <directionalLight
+          position={KEY_LIGHT_POS}
+          intensity={1.9}
+          color="#fff7e6"
+        />
+        <directionalLight
+          position={FRONT_FILL_POS}
+          intensity={0.42}
+          color="#ffffff"
+        />
+        <directionalLight
+          position={RIM_LIGHT_POS}
+          intensity={0.95}
+          color={accentColor}
+        />
+        <DesktopTryOnMonomoModel
+          lookTarget={lookTarget}
+          tryOnItem={tryOnItem}
+          isSelfHovered={isSelfHovered}
+          isCartOpen={isCartOpen}
+          showcaseToken={showcaseToken}
+          dragStateRef={interactiveRotate ? dragStateRef : null}
+          onReady={onReady}
+        />
+      </Suspense>
+    </Canvas>
+  );
+
+  if (interactiveRotate) {
+    return (
+      <div
+        role="img"
+        className={stageClassName}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onDoubleClick={handleDoubleClick}
+        onMouseEnter={() => setIsSelfHovered(true)}
+        onMouseLeave={() => setIsSelfHovered(false)}
+        aria-label={label}
+        title={tryOnItem ? `wearing ${tryOnItem.title} — drag to rotate` : "drag to rotate"}
+      >
+        {content}
+      </div>
+    );
+  }
 
   return (
     <button
       type="button"
-      className={styles.stage}
+      className={stageClassName}
       onClick={handleClick}
       onMouseEnter={() => setIsSelfHovered(true)}
       onMouseLeave={() => setIsSelfHovered(false)}
-      aria-label={
-        tryOnItem
-          ? `Monomo wearing ${tryOnItem.title} — click to see back`
-          : "Monomo — click to show off"
-      }
+      aria-label={label}
       title={
         tryOnItem
           ? `wearing ${tryOnItem.title} — click to see back`
           : "click to spin"
       }
     >
-      <Canvas
-        className={styles.canvas}
-        dpr={CANVAS_DPR}
-        frameloop={shouldAnimate ? "always" : "demand"}
-        gl={CANVAS_GL}
-        camera={CAMERA_CONFIG}
-      >
-        <Suspense fallback={null}>
-          <ambientLight intensity={0.54} />
-          <hemisphereLight args={HEMI_ARGS} />
-          <directionalLight
-            position={KEY_LIGHT_POS}
-            intensity={1.9}
-            color="#fff7e6"
-          />
-          <directionalLight
-            position={FRONT_FILL_POS}
-            intensity={0.42}
-            color="#ffffff"
-          />
-          <directionalLight
-            position={RIM_LIGHT_POS}
-            intensity={0.95}
-            color={accentColor}
-          />
-          <DesktopTryOnMonomoModel
-            lookTarget={lookTarget}
-            tryOnItem={tryOnItem}
-            isSelfHovered={isSelfHovered}
-            isCartOpen={isCartOpen}
-            showcaseToken={showcaseToken}
-            onReady={onReady}
-          />
-        </Suspense>
-      </Canvas>
+      {content}
     </button>
   );
 }

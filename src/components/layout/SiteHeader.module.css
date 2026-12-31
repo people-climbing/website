@@ -5,7 +5,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 24px 36px;
+  padding: clamp(20px, 2.2dvh, 32px) clamp(24px, 2.6vw, 52px);
   font-family: var(--font-emotion-engine), sans-serif;
   filter: none;
   text-shadow: none;
@@ -26,7 +26,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 28px;
+  gap: clamp(22px, 2vw, 36px);
   pointer-events: auto;
   filter: none;
   text-shadow: none;
@@ -38,7 +38,7 @@
 }
 
 .header .navLink {
-  font-size: 20px;
+  font-size: clamp(18px, 1.35vw, 24px);
   letter-spacing: 0.1em;
   color: #a4a4a4;
   text-shadow: var(--text-glow);

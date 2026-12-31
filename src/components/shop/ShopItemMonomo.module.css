@@ -18,6 +18,15 @@
   pointer-events: none;
 }
 
+@media (min-width: 1800px) {
+  .perch {
+    right: 48px;
+    bottom: calc(100% - 42px);
+    width: 132px;
+    height: 144px;
+  }
+}
+
 @media (max-width: 850px) {
   .perch {
     right: 32px;
