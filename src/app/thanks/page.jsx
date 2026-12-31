@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useCart } from "@/components/CartProvider";
-import SiteHeader from "@/components/SiteHeader";
+import { useCart } from "@/components/shop/CartProvider";
+import SiteHeader from "@/components/layout/SiteHeader";
 
 import styles from "./page.module.css";
 import himal from "./himalsmall.gif";

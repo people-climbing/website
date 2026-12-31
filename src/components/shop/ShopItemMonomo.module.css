@@ -1,0 +1,28 @@
+.perch {
+  position: absolute;
+  right: 40px;
+  bottom: calc(100% - 36px);
+  width: 112px;
+  height: 122px;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  filter: none;
+  text-shadow: none;
+}
+
+.canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  pointer-events: none;
+}
+
+@media (max-width: 850px) {
+  .perch {
+    right: 32px;
+    bottom: calc(100% - 29px);
+    width: 92px;
+    height: 100px;
+  }
+}

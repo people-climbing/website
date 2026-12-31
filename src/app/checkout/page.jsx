@@ -5,9 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { loadStripe } from "@stripe/stripe-js";
 
-import { formatMoney, useCart } from "@/components/CartProvider";
-import { usePageLoadingLock } from "@/components/PageTransition";
-import SiteHeader from "@/components/SiteHeader";
+import { formatMoney, useCart } from "@/components/shop/CartProvider";
+import { usePageLoadingLock } from "@/components/layout/PageTransition";
+import SiteHeader from "@/components/layout/SiteHeader";
 import { formatCartItemVariant } from "@/lib/cartUtils";
 import styles from "./page.module.css";
 

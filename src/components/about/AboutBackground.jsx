@@ -2,8 +2,8 @@
 
 import { Suspense, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import Camera from "@/components/Camera";
-import Background from "@/components/Background";
+import Camera from "@/components/three/Camera";
+import Background from "@/components/three/Background";
 import { AsciiRenderer } from "@react-three/drei";
 
 function RotatingRing() {

@@ -15,7 +15,7 @@ import {
   SPOT_ENTER_ANGLE,
   SPOT_EXIT_ANGLE,
 } from "@/config/planet";
-import Ps2CrtEffect from "@/components/Ps2CrtEffect";
+import Ps2CrtEffect from "@/components/effects/Ps2CrtEffect";
 import MonomoCharacter from "./MonomoCharacter";
 import HomePlanet from "./HomePlanet";
 import SelectiveAsciiEffect from "./SelectiveAsciiEffect";

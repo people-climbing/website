@@ -1,7 +1,7 @@
 import Link from "next/link";
-import AboutBackground from "@/components/AboutBackground";
+import AboutBackground from "@/components/about/AboutBackground";
 import styles from "./page.module.css";
-import StarryBackground from "@/components/StarryBackground";
+import StarryBackground from "@/components/effects/StarryBackground";
 
 export default function AboutPage() {
   return (

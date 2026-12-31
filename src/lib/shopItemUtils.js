@@ -21,42 +21,6 @@ export const SIZE_LABELS = {
   xlarge: "XL",
 };
 
-export const NAV_HOLD_PREV = [
-  " <-          ",
-  "             ",
-  "             ",
-].join("\n");
-
-export const NAV_HOLD_NEXT = [
-  "          -> ",
-  "             ",
-  "             ",
-].join("\n");
-
-export const NAV_CLIMBER_PREV_REST = [
-  "         o   ",
-  "        <|>  ",
-  "        / \\  ",
-].join("\n");
-
-export const NAV_CLIMBER_PREV_DYNO = [
-  "   \\o        ",
-  "    |\\       ",
-  "    <\\       ",
-].join("\n");
-
-export const NAV_CLIMBER_NEXT_REST = [
-  "   o         ",
-  "  <|>        ",
-  "  / \\        ",
-].join("\n");
-
-export const NAV_CLIMBER_NEXT_DYNO = [
-  "        o/   ",
-  "       /|    ",
-  "       />    ",
-].join("\n");
-
 export function resolveSizeOptions(itemSizes) {
   if (!Array.isArray(itemSizes) || itemSizes.length === 0) {
     return DEFAULT_SIZES;

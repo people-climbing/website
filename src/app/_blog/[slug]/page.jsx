@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import BlogPost from "@/components/BlogPost";
+import BlogPost from "@/components/blog/BlogPost";
 import { getAllPosts, getPostContext } from "@/lib/blog";
 
 const SITE_URL = "https://pplclimb.ing";

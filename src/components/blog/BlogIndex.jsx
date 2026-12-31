@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import AsciiAura from "@/components/AsciiAura";
-import SiteHeader from "@/components/SiteHeader";
+import AsciiAura from "@/components/effects/AsciiAura";
+import SiteHeader from "@/components/layout/SiteHeader";
 import { CLIMBING_HOLDS } from "@/app/shop/climberAscii";
 import {
   formatBlogDate,

@@ -1,8 +1,8 @@
 import { Michroma } from "next/font/google";
 import localFont from "next/font/local";
-import { CartProvider } from "@/components/CartProvider";
-import GlobalCrtOverlay from "@/components/GlobalCrtOverlay";
-import { PageTransitionProvider } from "@/components/PageTransition";
+import { CartProvider } from "@/components/shop/CartProvider";
+import GlobalCrtOverlay from "@/components/effects/GlobalCrtOverlay";
+import { PageTransitionProvider } from "@/components/layout/PageTransition";
 import "./globals.css";
 
 const michroma = Michroma({

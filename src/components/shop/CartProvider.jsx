@@ -11,9 +11,9 @@ import {
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
-import CartDrawer from "@/components/CartDrawer";
-import { usePageTransition } from "@/components/PageTransition";
-import StarryBackground from "@/components/StarryBackground";
+import CartDrawer from "@/components/shop/CartDrawer";
+import { usePageTransition } from "@/components/layout/PageTransition";
+import StarryBackground from "@/components/effects/StarryBackground";
 import {
   buildCartItemKey,
   parseUnitPrice,

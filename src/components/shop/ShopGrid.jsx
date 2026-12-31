@@ -2,6 +2,7 @@
 
 import {
   memo,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -11,8 +12,12 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { getShopItemPalette } from "@/config/shop";
-import AsciiAura from "@/components/AsciiAura";
-import SiteHeader from "@/components/SiteHeader";
+import AsciiAura from "@/components/effects/AsciiAura";
+import { usePageLoadingLock } from "@/components/layout/PageTransition";
+import { useCart } from "@/components/shop/CartProvider";
+import ShopCarouselMonomo from "@/components/shop/ShopCarouselMonomo";
+import ShopDesktopMonomo from "@/components/shop/ShopDesktopMonomo";
+import SiteHeader from "@/components/layout/SiteHeader";
 import { useMediaQuery } from "@/hooks/useBrowserState";
 import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
 import styles from "@/app/shop/page.module.css";
@@ -20,6 +25,7 @@ import styles from "@/app/shop/page.module.css";
 const GRID_COLS = 4;
 const ITEMS_PER_ROW = 2;
 const MIN_ROWS = 2;
+const PREFERRED_MONOMO_SLOTS = [6, 1, 5, 2];
 const emptySubscribe = () => () => {};
 
 function shuffleIndices(length) {
@@ -155,7 +161,9 @@ export default function ShopGrid({ catalogItems = [] }) {
   );
   const [hoveredId, setHoveredId] = useState(null);
   const [lastHoveredId, setLastHoveredId] = useState(() => items[0]?.id || null);
+  const [tryOnId, setTryOnId] = useState(null);
   const [auraOrigin, setAuraOrigin] = useState({ x: "50vw", y: "50vh" });
+  const { isOpen: isCartOpen } = useCart();
   const isMobile = useMediaQuery("(max-width: 768px)");
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -163,9 +171,23 @@ export default function ShopGrid({ catalogItems = [] }) {
     () => false
   );
   const [focusedId, setFocusedId] = useState(() => items[0]?.id || null);
+  const [monomoReady, setMonomoReady] = useState(false);
   const focusedIdRef = useRef(items[0]?.id || null);
   const carouselRef = useRef(null);
   const slideRefs = useRef([]);
+
+  const handleMonomoReady = useCallback(() => {
+    setMonomoReady(true);
+  }, []);
+
+  // Safety fallback so the loading overlay never hangs if WebGL is unavailable
+  useEffect(() => {
+    if (monomoReady) return;
+    const fallback = window.setTimeout(() => setMonomoReady(true), 10000);
+    return () => window.clearTimeout(fallback);
+  }, [monomoReady]);
+
+  usePageLoadingLock(!monomoReady, "shop-monomo");
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -265,6 +287,46 @@ export default function ShopGrid({ catalogItems = [] }) {
     return slots;
   }, [items, slotCount]);
 
+  // Place desktop Monomo in the interior empty checkerboard cell closest to center
+  let monomoSlotIdx = -1;
+  for (const idx of PREFERRED_MONOMO_SLOTS) {
+    if (idx < gridSlots.length && gridSlots[idx] === null) {
+      monomoSlotIdx = idx;
+      break;
+    }
+  }
+  if (monomoSlotIdx < 0) {
+    monomoSlotIdx = gridSlots.findIndex((slot) => slot === null);
+  }
+
+  // If desktop somehow has no empty cell for Monomo, release the loading lock immediately
+  useEffect(() => {
+    if (mounted && !isMobile && monomoSlotIdx < 0) {
+      const rafId = requestAnimationFrame(() => setMonomoReady(true));
+      return () => cancelAnimationFrame(rafId);
+    }
+  }, [mounted, isMobile, monomoSlotIdx]);
+
+  const hoveredItem = hoveredId
+    ? items.find((item) => item.id === hoveredId) || null
+    : null;
+  const tryOnItem = tryOnId
+    ? items.find((item) => item.id === tryOnId) || null
+    : null;
+
+  const desktopLookTarget = useMemo(() => {
+    if (isCartOpen) {
+      return { dx: 1.35, dy: -1.35 };
+    }
+    if (!hoveredId || monomoSlotIdx < 0) return null;
+    const hoveredSlotIdx = gridSlots.findIndex((slot) => slot?.id === hoveredId);
+    if (hoveredSlotIdx < 0) return null;
+    return {
+      dx: (hoveredSlotIdx % GRID_COLS) - (monomoSlotIdx % GRID_COLS),
+      dy: Math.floor(hoveredSlotIdx / GRID_COLS) - Math.floor(monomoSlotIdx / GRID_COLS),
+    };
+  }, [isCartOpen, gridSlots, hoveredId, monomoSlotIdx]);
+
   const activeEffectId = isMobile ? focusedId : hoveredId;
   const displayEffectId = isMobile ? focusedId : lastHoveredId;
   const activeItem =
@@ -283,6 +345,7 @@ export default function ShopGrid({ catalogItems = [] }) {
     }
     setHoveredId(id);
     setLastHoveredId(id);
+    setTryOnId(id);
   };
 
   const handleLeave = (id) => {
@@ -329,6 +392,39 @@ export default function ShopGrid({ catalogItems = [] }) {
             );
 
             if (!item) {
+              if (slotIdx === monomoSlotIdx) {
+                return (
+                  <div key={`monomo-${slotIdx}`} className={styles.monomoCell}>
+                    <div className={styles.mediaBox}>
+                      <pre
+                        className={styles.itemHold}
+                        style={
+                          hoveredItem
+                            ? { color: hoveredItem.blobColor, opacity: 0.55 }
+                            : undefined
+                        }
+                        aria-hidden="true"
+                      >
+                        {holdAscii}
+                      </pre>
+                      {mounted && !isMobile && (
+                        <ShopDesktopMonomo
+                          lookTarget={desktopLookTarget}
+                          tryOnItem={tryOnItem}
+                          accentColor={
+                            hoveredItem?.blobColor ||
+                            tryOnItem?.blobColor ||
+                            "#9cc8ff"
+                          }
+                          isCartOpen={isCartOpen}
+                          onReady={handleMonomoReady}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div key={`hold-${slotIdx}`} className={styles.emptyCell}>
                   <div className={styles.mediaBox}>
@@ -372,6 +468,20 @@ export default function ShopGrid({ catalogItems = [] }) {
       {(!mounted || isMobile) && (
         <section className={styles.mobileCarouselWrap} aria-label="Shop items">
           <div ref={carouselRef} className={styles.mobileCarousel}>
+            <div
+              className={`${styles.mobileBookend} ${styles.mobileBookendTop}`}
+              aria-hidden="true"
+            >
+              {mounted && isMobile && (
+                <ShopCarouselMonomo
+                  direction="down"
+                  accentColor={activeItem?.blobColor}
+                  paused={isCartOpen}
+                  onReady={handleMonomoReady}
+                />
+              )}
+            </div>
+
             {items.map((item, idx) => {
               const isFocused = focusedId === item.id;
               const holdAscii = getClimbingHold(
@@ -422,6 +532,19 @@ export default function ShopGrid({ catalogItems = [] }) {
                 </div>
               );
             })}
+
+            <div
+              className={`${styles.mobileBookend} ${styles.mobileBookendBottom}`}
+              aria-hidden="true"
+            >
+              {mounted && isMobile && (
+                <ShopCarouselMonomo
+                  direction="up"
+                  accentColor={activeItem?.blobColor}
+                  paused={isCartOpen}
+                />
+              )}
+            </div>
           </div>
         </section>
       )}

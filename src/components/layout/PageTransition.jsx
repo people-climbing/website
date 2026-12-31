@@ -124,17 +124,35 @@ function prefersReducedMotion() {
   );
 }
 
+function waitForWindowLoad() {
+  if (typeof window === "undefined" || document.readyState === "complete") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    window.addEventListener("load", resolve, { once: true });
+  });
+}
+
+function waitForFontsReady() {
+  if (typeof document === "undefined" || !document.fonts?.ready) {
+    return Promise.resolve();
+  }
+  return document.fonts.ready.catch(() => {});
+}
+
 export function PageTransitionProvider({ children }) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const [transition, setTransition] = useState({
-    phase: "idle",
-    palette: DEFAULT_PALETTE,
+  // Start in "loading" on SSR / full reload so the veil covers the page from frame 0
+  // until window load, fonts, and any route-specific loading locks (e.g. Monomo) finish.
+  const [transition, setTransition] = useState(() => ({
+    phase: "loading",
+    palette: resolveTransitionPalette(pathname),
     waves: [],
-  });
+  }));
 
-  const phaseRef = useRef("idle");
+  const phaseRef = useRef("loading");
   const pathnameRef = useRef(normalizePathname(pathname));
   const prevPathnameRef = useRef(normalizePathname(pathname));
   const loadingLocksRef = useRef(new Set());
@@ -483,6 +501,59 @@ export function PageTransitionProvider({ children }) {
       document.removeEventListener("click", handleDocumentClick, true);
     };
   }, [navigate]);
+
+  // Hold the loading overlay on initial page load / reload until the document,
+  // fonts, and any route-level loading locks (like Monomo / 3D models) are ready.
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      clearAllTimers();
+      loadingLocksRef.current.clear();
+      phaseRef.current = "idle";
+      const rafId = requestAnimationFrame(() => {
+        setTransition((prev) =>
+          prev.phase === "idle"
+            ? prev
+            : { phase: "idle", palette: DEFAULT_PALETTE, waves: [] }
+        );
+      });
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    let cancelled = false;
+    let rafA = null;
+    let rafB = null;
+    const locks = loadingLocksRef.current;
+    const initialLockId = "page-initial-load";
+
+    locks.add(initialLockId);
+    const initialPalette = resolveTransitionPalette(pathnameRef.current);
+    const startRaf = requestAnimationFrame(() => {
+      if (cancelled) return;
+      startHoldLoop(initialPalette, true);
+    });
+
+    Promise.all([waitForWindowLoad(), waitForFontsReady()]).then(() => {
+      if (cancelled) return;
+      // Wait two frames so hydrated children have mounted and acquired any route locks
+      rafA = requestAnimationFrame(() => {
+        rafA = null;
+        if (cancelled) return;
+        rafB = requestAnimationFrame(() => {
+          rafB = null;
+          if (cancelled) return;
+          releaseLoadingLock(initialLockId);
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(startRaf);
+      if (rafA !== null) cancelAnimationFrame(rafA);
+      if (rafB !== null) cancelAnimationFrame(rafB);
+      locks.delete(initialLockId);
+    };
+  }, [clearAllTimers, startHoldLoop, releaseLoadingLock]);
 
   useEffect(() => clearAllTimers, [clearAllTimers]);
 

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCart } from "@/components/CartProvider";
-import PplTrioLogo from "@/components/PplTrioLogo";
+import { useCart } from "@/components/shop/CartProvider";
+import PplTrioLogo from "@/components/layout/PplTrioLogo";
 import { useCartCountFlicker, useEscapeKey } from "@/hooks/useBrowserState";
 import styles from "./SiteHeader.module.css";
 

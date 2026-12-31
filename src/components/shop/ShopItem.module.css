@@ -411,7 +411,7 @@
   text-decoration: line-through;
 }
 
-.atcButton {
+.actionButton {
   width: 100%;
   height: 42px;
   border: 2px solid var(--accent-color, #ffffff);
@@ -422,6 +422,8 @@
   font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  text-decoration: none;
+  text-shadow: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -429,7 +431,8 @@
   transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
-.atcButton:hover:not(:disabled),
+.actionButton:hover:not(:disabled),
+.actionButton:focus-visible:not(:disabled),
 .added {
   background: var(--accent-color, #ffffff);
   color: #000000;
@@ -447,160 +450,6 @@
   border-color: var(--accent-color, #ffffff);
   text-shadow: none;
   cursor: not-allowed;
-}
-
-.paginationLink {
-  height: 42px;
-  width: 100%;
-  border: 2px solid var(--accent-color, #ffffff);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  filter: blur(var(--text-blur));
-  -webkit-filter: blur(var(--text-blur));
-  transition: background-color 0.16s ease, border-color 0.16s ease;
-}
-
-.navClimber {
-  display: inline-grid;
-  align-items: center;
-  justify-items: center;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.navClimberArt {
-  grid-area: 1 / 1;
-  margin: 0;
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
-    Consolas, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: 0.04em;
-  white-space: pre;
-  user-select: none;
-  color: var(--accent-color, #ffffff);
-  text-shadow: var(--text-glow);
-  transition: color 0.16s ease, text-shadow 0.16s ease;
-}
-
-.navClimberDyno {
-  visibility: hidden;
-  will-change: transform;
-}
-
-.navClimberDynoPrev {
-  transform-origin: 25% 16%;
-}
-
-.navClimberDynoNext {
-  transform-origin: 75% 16%;
-}
-
-@keyframes dynoSwingPrev {
-  0% {
-    transform: rotate(-16deg);
-  }
-  32% {
-    transform: rotate(10deg);
-  }
-  58% {
-    transform: rotate(-5.5deg);
-  }
-  78% {
-    transform: rotate(2.5deg);
-  }
-  91% {
-    transform: rotate(-1deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes dynoSwingNext {
-  0% {
-    transform: rotate(16deg);
-  }
-  32% {
-    transform: rotate(-10deg);
-  }
-  58% {
-    transform: rotate(5.5deg);
-  }
-  78% {
-    transform: rotate(-2.5deg);
-  }
-  91% {
-    transform: rotate(1deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
-
-.paginationLink:active {
-  border-color: #ffffff;
-}
-
-.paginationLink:active .navClimberHold {
-  color: #ffffff;
-  text-shadow: var(--text-glow-strong);
-}
-
-.paginationLink:active .navClimberRest {
-  visibility: hidden;
-}
-
-.paginationLink:active .navClimberDyno {
-  visibility: visible;
-  color: #ffffff;
-  text-shadow: var(--text-glow-strong);
-}
-
-@media (hover: hover) {
-  .paginationLink:hover,
-  .paginationLink:focus-visible {
-    border-color: #ffffff;
-  }
-
-  .paginationLink:hover .navClimberHold,
-  .paginationLink:focus-visible .navClimberHold {
-    color: #ffffff;
-    text-shadow: var(--text-glow-strong);
-  }
-
-  .paginationLink:hover .navClimberRest,
-  .paginationLink:focus-visible .navClimberRest {
-    visibility: hidden;
-  }
-
-  .paginationLink:hover .navClimberDyno,
-  .paginationLink:focus-visible .navClimberDyno {
-    visibility: visible;
-    color: #ffffff;
-    text-shadow: var(--text-glow-strong);
-  }
-
-  .paginationLink.prev:hover .navClimberDynoPrev,
-  .paginationLink.prev:focus-visible .navClimberDynoPrev {
-    animation: dynoSwingPrev 0.72s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
-  }
-
-  .paginationLink.next:hover .navClimberDynoNext,
-  .paginationLink.next:focus-visible .navClimberDynoNext {
-    animation: dynoSwingNext 0.72s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .paginationLink.prev:hover .navClimberDynoPrev,
-  .paginationLink.prev:focus-visible .navClimberDynoPrev,
-  .paginationLink.next:hover .navClimberDynoNext,
-  .paginationLink.next:focus-visible .navClimberDynoNext {
-    animation: none;
-  }
 }
 
 .panelMeta {
@@ -678,8 +527,7 @@
 .descriptionLink:focus-visible,
 .sizeOption:focus-visible,
 .styleOption:focus-visible,
-.atcButton:focus-visible,
-.paginationLink:focus-visible,
+.actionButton:focus-visible,
 .mobileArrow:focus-visible,
 .mobileDot:focus-visible {
   outline: 2px solid #ffffff;
@@ -837,8 +685,7 @@
   }
 
   .sizeGroup,
-  .atcButton,
-  .paginationLink {
+  .actionButton {
     height: 38px;
   }
 

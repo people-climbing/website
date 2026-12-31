@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { formatMoney, useCart } from "@/components/CartProvider";
+import { formatMoney, useCart } from "@/components/shop/CartProvider";
 import { useCartCountFlicker, useEscapeKey } from "@/hooks/useBrowserState";
 import { formatCartItemVariant, resolveMaxCartQty } from "@/lib/cartUtils";
 import styles from "./CartDrawer.module.css";

@@ -16,13 +16,13 @@ import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode } from "postprocessing";
 
 import modelsConfig from "@/config/models";
-import Camera from "@/components/Camera";
-import Model from "@/components/Model";
-import Overlay from "@/components/Overlay";
-import Ps2CrtEffect from "@/components/Ps2CrtEffect";
-import { usePageLoadingLock } from "@/components/PageTransition";
-import SiteHeader from "@/components/SiteHeader";
-import { useCart } from "@/components/CartProvider";
+import Camera from "@/components/three/Camera";
+import Model from "@/components/videos/Model";
+import Overlay from "@/components/videos/Overlay";
+import Ps2CrtEffect from "@/components/effects/Ps2CrtEffect";
+import { usePageLoadingLock } from "@/components/layout/PageTransition";
+import SiteHeader from "@/components/layout/SiteHeader";
+import { useCart } from "@/components/shop/CartProvider";
 import {
   useDocumentHidden,
   useEscapeKey,
@@ -90,12 +90,11 @@ const CANVAS_GL = {
   antialias: false,
   powerPreference: "high-performance",
 };
-const CAM_POS_PORTRAIT_TALL = [0, 13.4, 18.6];
-const CAM_POS_PORTRAIT = [0, 12.6, 17.4];
-const CAM_POS_DESKTOP_TALL = [0, 8.2, 17.5];
+const CAM_POS_PORTRAIT_TALL = [0, 10.1, 21.2];
+const CAM_POS_PORTRAIT = [0, 9.2, 19.3];
+const CAM_POS_DESKTOP_TALL = [0, 8.3, 17.5];
 const CAM_POS_DESKTOP = [0, 7.6, 16.0];
-const CAM_LOOK_AT_PORTRAIT = [0, -0.35, 0];
-const CAM_LOOK_AT_DESKTOP = [0, -0.1, 0];
+const CAM_LOOK_AT = [0, -0.1, 0];
 const HEMI_ARGS = ["#cfd8eb", "#0b0a12", 0.2];
 const KEY_LIGHT_POS = [10, 6.5, 9];
 const SHADOW_MAP_SIZE = [1024, 1024];
@@ -134,8 +133,8 @@ export default function VideoPage() {
   const spacingX = isPortraitGrid ? 3.5 : 3.6;
   const spacingZ = isPortraitGrid
     ? gridRows >= 5
-      ? 3.3
-      : 3.8
+      ? 3.7
+      : 4.2
     : gridRows >= 3
       ? 4.1
       : 5.4;
@@ -519,10 +518,10 @@ export default function VideoPage() {
             <Suspense fallback={null}>
               <Camera
                 basePosition={cameraBasePosition}
-                lookAt={isPortraitGrid ? CAM_LOOK_AT_PORTRAIT : CAM_LOOK_AT_DESKTOP}
+                lookAt={CAM_LOOK_AT}
                 fov={isPortraitGrid ? 38 : 36}
                 portraitFov={38}
-                targetHalfWidth={isPortraitGrid ? 3.65 : 7.4}
+                targetHalfWidth={isPortraitGrid ? 3.85 : 7.4}
                 responsivePortrait
               />
 

@@ -12,19 +12,15 @@ import Image from "next/image";
 import Link from "next/link";
 import "photoswipe/style.css";
 
-import AsciiAura from "@/components/AsciiAura";
-import { useCart } from "@/components/CartProvider";
-import SiteHeader from "@/components/SiteHeader";
+import AsciiAura from "@/components/effects/AsciiAura";
+import { usePageLoadingLock } from "@/components/layout/PageTransition";
+import { useCart } from "@/components/shop/CartProvider";
+import ShopItemMonomo from "@/components/shop/ShopItemMonomo";
+import SiteHeader from "@/components/layout/SiteHeader";
 import { getShopItemPalette } from "@/config/shop";
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from "@/hooks/useBrowserState";
 import { buildCartItemKey } from "@/lib/cartUtils";
 import {
-  NAV_CLIMBER_NEXT_DYNO,
-  NAV_CLIMBER_NEXT_REST,
-  NAV_CLIMBER_PREV_DYNO,
-  NAV_CLIMBER_PREV_REST,
-  NAV_HOLD_NEXT,
-  NAV_HOLD_PREV,
   renderLinkedText,
   resolveArtCredit,
   resolveSizeOptions,
@@ -175,6 +171,19 @@ export default function ShopItem({
   const activeSize = activeSizeOption.value;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [justAdded, setJustAdded] = useState(false);
+  const [monomoReady, setMonomoReady] = useState(false);
+
+  const handleMonomoReady = useCallback(() => {
+    setMonomoReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (monomoReady) return;
+    const fallback = window.setTimeout(() => setMonomoReady(true), 10000);
+    return () => window.clearTimeout(fallback);
+  }, [monomoReady]);
+
+  usePageLoadingLock(!monomoReady, "shop-item-monomo");
 
   const currentCartKey = buildCartItemKey(item.slug, activeSize, activeStyleId);
   const inCartQty =
@@ -245,14 +254,6 @@ export default function ShopItem({
       lightboxRef.current = null;
       lightboxDataSourceRef.current = null;
     };
-  }, []);
-
-  useEffect(() => {
-    if (lightboxRef.current && lightboxDataSourceRef.current !== dataSource) {
-      lightboxRef.current.destroy();
-      lightboxRef.current = null;
-      lightboxDataSourceRef.current = null;
-    }
   }, [dataSource]);
 
   const openLightbox = useCallback(
@@ -783,7 +784,6 @@ export default function ShopItem({
 
   const handleAddToCart = () => {
     if (!isAvailable || !activeSizeOption.available || isAtStockCap) return;
-    const selectedOption = activeSizeOption;
 
     addItem({
       slug: item.slug,
@@ -791,12 +791,12 @@ export default function ShopItem({
       price: activePrice,
       style: activeStyleId,
       styleLabel: activeStyle?.label || null,
-      size: selectedOption.value,
-      sizeLabel: selectedOption.label,
+      size: activeSizeOption.value,
+      sizeLabel: activeSizeOption.label,
       image: activeImages[0]?.shopSrc || activeImages[0]?.src || "",
       quantity: 1,
-      maxQuantity: selectedOption.maxStock,
-      printfulSyncVariantId: selectedOption.syncVariantId || null,
+      maxQuantity: activeSizeOption.maxStock,
+      printfulSyncVariantId: activeSizeOption.syncVariantId || null,
     });
 
     setJustAdded(true);
@@ -999,6 +999,12 @@ export default function ShopItem({
 
         {/* Static vertically centered Cav Empt-style info panel */}
         <div className={styles.infoPanelStage}>
+          {mounted && (
+            <ShopItemMonomo
+              accentColor={resolvedPalette.accent || resolvedPalette.ascii}
+              onReady={handleMonomoReady}
+            />
+          )}
           <aside className={styles.infoPanel}>
             <div className={styles.heading}>
               <h1 className={styles.title}>{activeTitle}</h1>
@@ -1086,7 +1092,7 @@ export default function ShopItem({
                 type="button"
                 onClick={handleAddToCart}
                 disabled={!isAvailable || !activeSizeOption.available || isAtStockCap}
-                className={`${styles.atcButton} ${
+                className={`${styles.actionButton} ${
                   !isAvailable ? styles.soldOut : ""
                 } ${isAtStockCap ? styles.maxStock : ""} ${
                   justAdded ? styles.added : ""
@@ -1104,44 +1110,20 @@ export default function ShopItem({
               {prevItem && (
                 <Link
                   href={`/shop/${prevItem.slug}`}
-                  className={`${styles.paginationLink} ${styles.prev}`}
+                  className={styles.actionButton}
                   aria-label={`Previous product: ${prevItem.title}`}
                 >
-                  <span className={styles.navClimber} aria-hidden="true">
-                    <pre className={`${styles.navClimberArt} ${styles.navClimberHold}`}>
-                      {NAV_HOLD_PREV}
-                    </pre>
-                    <pre className={`${styles.navClimberArt} ${styles.navClimberRest}`}>
-                      {NAV_CLIMBER_PREV_REST}
-                    </pre>
-                    <pre
-                      className={`${styles.navClimberArt} ${styles.navClimberDyno} ${styles.navClimberDynoPrev}`}
-                    >
-                      {NAV_CLIMBER_PREV_DYNO}
-                    </pre>
-                  </span>
+                  PREVIOUS
                 </Link>
               )}
 
               {nextItem && (
                 <Link
                   href={`/shop/${nextItem.slug}`}
-                  className={`${styles.paginationLink} ${styles.next}`}
+                  className={styles.actionButton}
                   aria-label={`Next product: ${nextItem.title}`}
                 >
-                  <span className={styles.navClimber} aria-hidden="true">
-                    <pre className={`${styles.navClimberArt} ${styles.navClimberHold}`}>
-                      {NAV_HOLD_NEXT}
-                    </pre>
-                    <pre className={`${styles.navClimberArt} ${styles.navClimberRest}`}>
-                      {NAV_CLIMBER_NEXT_REST}
-                    </pre>
-                    <pre
-                      className={`${styles.navClimberArt} ${styles.navClimberDyno} ${styles.navClimberDynoNext}`}
-                    >
-                      {NAV_CLIMBER_NEXT_DYNO}
-                    </pre>
-                  </span>
+                  NEXT
                 </Link>
               )}
             </div>

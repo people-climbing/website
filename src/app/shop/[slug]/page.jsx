@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import ShopItem from "@/components/ShopItem";
+import ShopItem from "@/components/shop/ShopItem";
 import { getAllShopItems, getCatalogItemContext } from "@/lib/catalog";
 
 const SITE_URL = "https://pplclimb.ing";

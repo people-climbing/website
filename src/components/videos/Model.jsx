@@ -3,6 +3,7 @@ import { memo, useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { wrapAngle } from "@/lib/math";
 
 const DANCE_BPM = 124;
@@ -151,7 +152,8 @@ function Model({
     elapsed: 0,
   });
   const modelPath = model.path ?? `/models/${model.name}/scene.gltf`;
-  const { scene, animations } = useGLTF(modelPath);
+  const { scene: sourceScene, animations } = useGLTF(modelPath);
+  const scene = useMemo(() => cloneSkinned(sourceScene), [sourceScene]);
 
   const hoverClip = useMemo(
     () => animations?.find((clip) => /^onhover$/i.test(clip.name)) ?? null,

@@ -1,4 +1,4 @@
-import BlogIndex from "@/components/BlogIndex";
+import BlogIndex from "@/components/blog/BlogIndex";
 import { getAllPosts } from "@/lib/blog";
 
 const BLOG_DESCRIPTION =

@@ -10,12 +10,12 @@ import {
 import Link from "next/link";
 import { Canvas } from "@react-three/fiber";
 
-import SiteHeader from "@/components/SiteHeader";
-import { useCart } from "@/components/CartProvider";
+import SiteHeader from "@/components/layout/SiteHeader";
+import { useCart } from "@/components/shop/CartProvider";
 import {
   usePageLoadingLock,
   usePageTransition,
-} from "@/components/PageTransition";
+} from "@/components/layout/PageTransition";
 import HomePlanetScene from "@/components/planet/HomePlanetScene";
 import {
   DIRECTION_SECTORS,
