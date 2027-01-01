@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import ShopItem from "@/components/shop/ShopItem";
+import { parseUnitPrice } from "@/lib/cartUtils";
 import { getAllShopItems, getCatalogItemContext } from "@/lib/catalog";
 
 const SITE_URL = "https://pplclimb.ing";
@@ -9,11 +10,6 @@ function cleanMetaText(raw) {
     .replace(/\*/g, "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function parseNumericPrice(priceStr) {
-  const num = Number.parseFloat(String(priceStr || "").replace(/[^0-9.]/g, ""));
-  return Number.isFinite(num) ? num.toFixed(2) : null;
 }
 
 function toAbsoluteUrl(src) {
@@ -114,7 +110,8 @@ function buildProductJsonLd(item) {
   const previewImages = resolvePreviewImages(item)
     .map((img) => toAbsoluteUrl(img.url))
     .filter(Boolean);
-  const numericPrice = parseNumericPrice(item.price);
+  const rawPrice = parseUnitPrice(item.price);
+  const numericPrice = rawPrice > 0 ? rawPrice.toFixed(2) : null;
   const productUrl = `${SITE_URL}/shop/${item.slug}`;
 
   const jsonLd = {

@@ -8,7 +8,8 @@ import "./globals.css";
 const michroma = Michroma({
   weight: "400",
   subsets: ["latin"],
-  preload: false,
+  display: "swap",
+  preload: true,
 });
 
 const emotionEngine = localFont({

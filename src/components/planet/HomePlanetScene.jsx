@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
@@ -41,12 +41,24 @@ const COSMOS_BODIES = [
   { pos: [12.5, 5.2, -16], r: 0.56, color: "#7bdff2", ring: false },
   { pos: [-8.5, -5.8, -12], r: 0.44, color: "#f6df59", ring: false },
   { pos: [9.2, -4.6, -13], r: 0.62, color: "#b8f2e6", ring: true },
-];
+].map((body) => ({
+  ...body,
+  geoArgs: [body.r, 1],
+  ringArgs: [body.r * 1.4, body.r * 1.82, 24],
+}));
+
+const COSMOS_RING_ROTATION = [Math.PI / 2.6, 0.35, 0];
+const HEMI_ARGS = ["#e8f6ff", "#1a2820", 0.68];
+const KEY_LIGHT_POS = [7.5, 12.5, 8.5];
+const SHADOW_MAP_SIZE = [1024, 1024];
+const RIM_LIGHT_POS = [-7, 4, -7];
+const PLANET_TILT_ROT = [PLANET_TILT_X, 0, 0];
+const MONOMO_POS = [0, PLANET_RADIUS, 0];
 
 /**
  * Tiny Katamari-style colorful distant moons drifting gently in deep space.
  */
-function DistantCosmosProps() {
+const DistantCosmosProps = memo(function DistantCosmosProps() {
   const groupRef = useRef(null);
 
   useFrame((state, delta) => {
@@ -68,7 +80,7 @@ function DistantCosmosProps() {
       {COSMOS_BODIES.map((b, i) => (
         <group key={i} position={b.pos}>
           <mesh>
-            <icosahedronGeometry args={[b.r, 1]} />
+            <icosahedronGeometry args={b.geoArgs} />
             <meshStandardMaterial
               color={b.color}
               emissive={b.color}
@@ -78,8 +90,8 @@ function DistantCosmosProps() {
             />
           </mesh>
           {b.ring && (
-            <mesh rotation={[Math.PI / 2.6, 0.35, 0]}>
-              <ringGeometry args={[b.r * 1.4, b.r * 1.82, 24]} />
+            <mesh rotation={COSMOS_RING_ROTATION}>
+              <ringGeometry args={b.ringArgs} />
               <meshBasicMaterial
                 color={b.color}
                 transparent
@@ -92,7 +104,7 @@ function DistantCosmosProps() {
       ))}
     </group>
   );
-}
+});
 
 export default function HomePlanetScene({
   inputRef,
@@ -479,14 +491,14 @@ export default function HomePlanetScene({
 
       {/* Warm cheerful Katamari daylight key + cool cosmic rim light */}
       <ambientLight intensity={0.44} />
-      <hemisphereLight args={["#e8f6ff", "#1a2820", 0.68]} />
+      <hemisphereLight args={HEMI_ARGS} />
 
       <directionalLight
-        position={[7.5, 12.5, 8.5]}
+        position={KEY_LIGHT_POS}
         intensity={2.05}
         color="#fff8e8"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={SHADOW_MAP_SIZE}
         shadow-camera-near={2}
         shadow-camera-far={30}
         shadow-camera-left={-6.5}
@@ -498,13 +510,13 @@ export default function HomePlanetScene({
       />
 
       <directionalLight
-        position={[-7, 4, -7]}
+        position={RIM_LIGHT_POS}
         intensity={0.74}
         color="#8cc4ff"
       />
 
       {/* Tilted Katamari diorama rig: places Monomo centered on screen */}
-      <group rotation={[PLANET_TILT_X, 0, 0]}>
+      <group rotation={PLANET_TILT_ROT}>
         <group ref={planetGroupRef}>
           <HomePlanet
             globeRef={globeRef}
@@ -515,7 +527,7 @@ export default function HomePlanetScene({
 
         <group ref={monomoGroupRef}>
           <MonomoCharacter
-            position={[0, PLANET_RADIUS, 0]}
+            position={MONOMO_POS}
             scale={0.74}
             motionRef={motionRef}
             isNearSpot={Boolean(activeSpotId)}

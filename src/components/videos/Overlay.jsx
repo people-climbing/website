@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Canvas } from "@react-three/fiber";
-import { AsciiRenderer } from "@react-three/drei";
-import ScrollingBannerText from "./ScrollingBannerText";
+import dynamic from "next/dynamic";
 import styles from "./Overlay.module.css";
+
+const FallbackBannerCanvas = dynamic(() => import("./FallbackBannerCanvas"), {
+  ssr: false,
+});
 
 export default function Overlay({ hash, isMobile = false, onClose }) {
   const mountedAtRef = useRef(0);
@@ -42,16 +44,7 @@ export default function Overlay({ hash, isMobile = false, onClose }) {
           />
         </div>
       ) : (
-        <Canvas>
-          <color attach="background" args={["black"]} />
-          <directionalLight
-            color="white"
-            position={[-5, -5, 5]}
-            intensity={10}
-          />
-          <ScrollingBannerText />
-          <AsciiRenderer fgColor="white" bgColor="transparent" />
-        </Canvas>
+        <FallbackBannerCanvas />
       )}
     </div>
   );

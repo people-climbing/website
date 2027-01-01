@@ -71,8 +71,13 @@ export async function fetchPrintfulSyncVariant(env, syncVariantId) {
   };
 
   if (variantCache.size >= VARIANT_CACHE_MAX_ENTRIES) {
-    const oldestKey = variantCache.keys().next().value;
-    if (oldestKey !== undefined) variantCache.delete(oldestKey);
+    for (const [key, entry] of variantCache.entries()) {
+      if (now >= entry.expiresAt) variantCache.delete(key);
+    }
+    if (variantCache.size >= VARIANT_CACHE_MAX_ENTRIES) {
+      const oldestKey = variantCache.keys().next().value;
+      if (oldestKey !== undefined) variantCache.delete(oldestKey);
+    }
   }
   variantCache.set(cacheKey, {
     value: normalized,
@@ -120,7 +125,7 @@ export async function createPrintfulOrder(env, { sessionId, recipient, items }) 
     body: JSON.stringify(payload),
   });
 
-  const json = await res.json();
+  const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
       json?.error?.message || `Printful order creation failed (HTTP ${res.status})`

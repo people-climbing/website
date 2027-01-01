@@ -1,17 +1,13 @@
 "use client";
 import {
+  memo,
   useEffect,
   useState,
   Suspense,
   useCallback,
   useRef,
 } from "react";
-import { Canvas } from "@react-three/fiber";
-import {
-  useProgress,
-  KeyboardControls,
-  useKeyboardControls,
-} from "@react-three/drei";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 
@@ -19,11 +15,14 @@ import modelsConfig from "@/config/models";
 import Camera from "@/components/three/Camera";
 import Model from "@/components/videos/Model";
 import Overlay from "@/components/videos/Overlay";
+import useSelectSfx from "@/components/videos/useSelectSfx";
 import Ps2CrtEffect from "@/components/effects/Ps2CrtEffect";
 import { usePageLoadingLock } from "@/components/layout/PageTransition";
 import SiteHeader from "@/components/layout/SiteHeader";
-import { useCart } from "@/components/shop/CartProvider";
+import { useCartOpen } from "@/components/shop/CartProvider";
 import {
+  MOBILE_MEDIA_QUERY,
+  isInteractiveEventTarget,
   useDocumentHidden,
   useEscapeKey,
   useMediaQuery,
@@ -31,10 +30,11 @@ import {
 
 import styles from "./page.module.css";
 
-function VideoClock() {
+const VideoClock = memo(function VideoClock({ paused }) {
   const [time, setTime] = useState("");
 
   useEffect(() => {
+    if (paused) return;
     const update = () => {
       const d = new Date();
       setTime(
@@ -49,7 +49,7 @@ function VideoClock() {
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [paused]);
 
   return (
     <div className={styles.time}>
@@ -63,26 +63,30 @@ function VideoClock() {
       ))}
     </div>
   );
+});
+
+function ModelsReadySignal({ onReady }) {
+  const framesRef = useRef(0);
+  const notifiedRef = useRef(false);
+
+  useFrame(() => {
+    if (notifiedRef.current) return;
+    framesRef.current += 1;
+    if (framesRef.current >= 2) {
+      notifiedRef.current = true;
+      onReady();
+    }
+  });
+
+  return null;
 }
 
-const MOBILE_MEDIA_QUERY = "(max-width: 768px), (pointer: coarse)";
 const PORTRAIT_GRID_MEDIA_QUERY = "(max-aspect-ratio: 9/10)";
 const DESKTOP_GRID_COLS = 4;
 const MOBILE_GRID_COLS = 2;
-const SELECT_SFX_URL = "/sounds/select.wav";
-// -10.5 dB attenuation brings the -11.55 LUFS (-9.20 LUFS attack peak, 3.7 kHz tonal spike)
-// hover chime down to ~-22 LUFS / -14.75 dBFS peak so it sits cleanly alongside YouTube audio.
-const SELECT_SFX_GAIN = 0.3;
 const DRAG_STEP_PX = 56;
 const FLICK_MIN_PX = 24;
 
-const KEYBOARD_MAP = [
-  { name: "up", keys: ["ArrowUp", "w", "W"] },
-  { name: "down", keys: ["ArrowDown", "s", "S"] },
-  { name: "left", keys: ["ArrowLeft", "a", "A"] },
-  { name: "right", keys: ["ArrowRight", "d", "D"] },
-  { name: "enter", keys: ["Enter", " "] },
-];
 const CANVAS_DPR_ACTIVE = [1, 1.5];
 const CANVAS_PERF = { min: 0.5 };
 const CANVAS_GL = {
@@ -101,32 +105,15 @@ const SHADOW_MAP_SIZE = [1024, 1024];
 const RIM_LIGHT_POS = [-9, 3.5, -8];
 const MODELS_GROUP_POS = [0, 0, 0];
 
-function resumeSfxContext(sfx) {
-  const { ctx } = sfx;
-  if (!ctx || ctx.state === "running") return Promise.resolve();
-  if (!sfx.resumePromise) {
-    sfx.resumePromise = ctx
-      .resume()
-      .catch(() => {})
-      .finally(() => {
-        sfx.resumePromise = null;
-      });
-  }
-  return sfx.resumePromise;
-}
-
 export default function VideoPage() {
-  const { isOpen: isCartOpen } = useCart();
+  const isCartOpen = useCartOpen();
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
   const isPortraitGrid = useMediaQuery(PORTRAIT_GRID_MEDIA_QUERY);
   const isTabHidden = useDocumentHidden();
   const [selected, setSelected] = useState(null);
   const [showOverlay, toggleOverlay] = useState(false);
   const [hash, setHash] = useState(null);
-  const { active: isLoadingAssets, progress } = useProgress();
-  const [modelsReady, setModelsReady] = useState(
-    () => progress >= 100 && !isLoadingAssets
-  );
+  const [modelsReady, setModelsReady] = useState(false);
 
   const gridCols = isPortraitGrid ? MOBILE_GRID_COLS : DESKTOP_GRID_COLS;
   const gridRows = Math.max(1, Math.ceil(modelsConfig.length / gridCols));
@@ -152,177 +139,13 @@ export default function VideoPage() {
     stepped: false,
   });
 
-  useEffect(() => {
-    if (modelsReady) return;
-    if (progress >= 100 && !isLoadingAssets) {
-      const timer = window.setTimeout(() => {
-        setModelsReady(true);
-      }, 120);
-      return () => window.clearTimeout(timer);
-    }
-  }, [modelsReady, progress, isLoadingAssets]);
+  usePageLoadingLock(!modelsReady, "videos-models", 10000);
 
-  useEffect(() => {
-    if (modelsReady) return;
-    const fallback = window.setTimeout(() => setModelsReady(true), 10000);
-    return () => window.clearTimeout(fallback);
-  }, [modelsReady]);
-
-  usePageLoadingLock(!modelsReady, "videos-models");
-
-  const prevSelectedRef = useRef(null);
-  const sfxRef = useRef({
-    ctx: null,
-    gain: null,
-    buffer: null,
-    resumePromise: null,
-    pendingToken: 0,
-    hasUserGesture: false,
-    primed: false,
-  });
-
-  // Preload & decode the PS2 select chime for reliable low-latency playback on selection changes
-  useEffect(() => {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-
-    let cancelled = false;
-    const ctx = new AudioCtx();
-    const gain = ctx.createGain();
-    gain.gain.value = SELECT_SFX_GAIN;
-    gain.connect(ctx.destination);
-
-    const sfx = sfxRef.current;
-    sfx.ctx = ctx;
-    sfx.gain = gain;
-    sfx.resumePromise = null;
-    sfx.pendingToken = 0;
-    sfx.primed = false;
-    sfx.hasUserGesture = Boolean(
-      ctx.state === "running" ||
-        navigator.userActivation?.hasBeenActive ||
-        navigator.userActivation?.isActive
-    );
-
-    const ensureRunning = () => resumeSfxContext(sfx);
-
-    const primeHardware = () => {
-      if (sfx.primed || ctx.state === "closed") return;
-      try {
-        const silent = ctx.createBuffer(1, 1, 22050);
-        const src = ctx.createBufferSource();
-        src.buffer = silent;
-        src.connect(ctx.destination);
-        src.start(0);
-        sfx.primed = true;
-      } catch {
-        // ignore if context cannot start yet
-      }
-    };
-
-    // Opportunistically resume on mount for browsers/profiles that allow site autoplay
-    if (ctx.state !== "running") {
-      ctx.resume().catch(() => {});
-    }
-
-    // Capture phase ensures unlock runs synchronously before keydown/pointer selection handlers
-    const unlock = () => {
-      sfx.hasUserGesture = true;
-      if (ctx.state !== "running") {
-        ensureRunning();
-      }
-      primeHardware();
-    };
-
-    const handleVisibilityResume = () => {
-      if (!document.hidden && sfx.hasUserGesture && ctx.state !== "running") {
-        ensureRunning();
-      }
-    };
-
-    window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
-    window.addEventListener("keydown", unlock, { capture: true, passive: true });
-    window.addEventListener("touchstart", unlock, { capture: true, passive: true });
-    window.addEventListener("click", unlock, { capture: true, passive: true });
-    document.addEventListener("visibilitychange", handleVisibilityResume);
-
-    fetch(SELECT_SFX_URL)
-      .then((res) => (res.ok ? res.arrayBuffer() : null))
-      .then((arr) => (arr && !cancelled ? ctx.decodeAudioData(arr) : null))
-      .then((decoded) => {
-        if (!cancelled && decoded) {
-          sfx.buffer = decoded;
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pointerdown", unlock, { capture: true });
-      window.removeEventListener("keydown", unlock, { capture: true });
-      window.removeEventListener("touchstart", unlock, { capture: true });
-      window.removeEventListener("click", unlock, { capture: true });
-      document.removeEventListener("visibilitychange", handleVisibilityResume);
-      sfx.buffer = null;
-      sfx.gain?.disconnect();
-      sfx.gain = null;
-      sfx.ctx = null;
-      sfx.resumePromise = null;
-      sfx.primed = false;
-      ctx.close().catch(() => {});
-    };
+  const handleModelsReady = useCallback(() => {
+    setModelsReady(true);
   }, []);
 
-  // Play the select chime once whenever the highlighted video changes
-  useEffect(() => {
-    const prev = prevSelectedRef.current;
-    prevSelectedRef.current = selected;
-
-    if (selected === null || selected === prev || showOverlay) return;
-
-    const sfx = sfxRef.current;
-    const { ctx, buffer } = sfx;
-    if (!ctx || !buffer) return;
-
-    const token = ++sfx.pendingToken;
-    const requestedAt = performance.now();
-
-    const triggerOnce = () => {
-      if (
-        !sfx.ctx ||
-        !sfx.buffer ||
-        sfx.ctx !== ctx ||
-        sfx.pendingToken !== token ||
-        sfx.ctx.state !== "running"
-      ) {
-        return;
-      }
-      // Drop stale chimes if resume only resolved much later on an unrelated click
-      if (performance.now() - requestedAt > 250) return;
-
-      const source = sfx.ctx.createBufferSource();
-      source.buffer = sfx.buffer;
-      source.connect(sfx.gain || sfx.ctx.destination);
-      // Small 5ms schedule offset prevents the 80ms clip from getting swallowed on wake-up
-      source.start(sfx.ctx.currentTime + 0.005);
-    };
-
-    if (ctx.state === "running") {
-      triggerOnce();
-      return;
-    }
-
-    const canResume =
-      sfx.hasUserGesture ||
-      Boolean(
-        navigator.userActivation?.hasBeenActive ||
-          navigator.userActivation?.isActive
-      );
-
-    if (!canResume) return;
-
-    resumeSfxContext(sfx).then(triggerOnce);
-  }, [selected, showOverlay]);
+  useSelectSfx(selected, showOverlay);
 
   useEffect(() => {
     document.body.style.cursor = selected !== null ? "pointer" : "auto";
@@ -369,6 +192,53 @@ export default function VideoPage() {
     }
   }, [showOverlay, isCartOpen, selected, openVideo]);
 
+  // Keyboard navigation: Arrow keys + WASD step selection; Enter / Space opens selected video
+  useEffect(() => {
+    if (showOverlay || isCartOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (isInteractiveEventTarget(e.target, false)) return;
+
+      switch (e.key) {
+        case "ArrowUp":
+        case "w":
+        case "W":
+          if (e.key === "ArrowUp") e.preventDefault();
+          stepSelection("up");
+          break;
+        case "ArrowDown":
+        case "s":
+        case "S":
+          if (e.key === "ArrowDown") e.preventDefault();
+          stepSelection("down");
+          break;
+        case "ArrowLeft":
+        case "a":
+        case "A":
+          if (e.key === "ArrowLeft") e.preventDefault();
+          stepSelection("left");
+          break;
+        case "ArrowRight":
+        case "d":
+        case "D":
+          if (e.key === "ArrowRight") e.preventDefault();
+          stepSelection("right");
+          break;
+        case "Enter":
+        case " ":
+          if (isInteractiveEventTarget(e.target, true)) return;
+          if (e.key === " ") e.preventDefault();
+          openSelectedVideo();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showOverlay, isCartOpen, stepSelection, openSelectedVideo]);
+
   const stepByDelta = useCallback(
     (dx, dy) => {
       if (Math.abs(dx) >= Math.abs(dy)) {
@@ -386,16 +256,15 @@ export default function VideoPage() {
         return;
       }
       suppressNextClickRef.current = false;
-      mobileGestureRef.current = {
-        active: true,
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        anchorX: e.clientX,
-        anchorY: e.clientY,
-        moved: false,
-        stepped: false,
-      };
+      const g = mobileGestureRef.current;
+      g.active = true;
+      g.pointerId = e.pointerId;
+      g.startX = e.clientX;
+      g.startY = e.clientY;
+      g.anchorX = e.clientX;
+      g.anchorY = e.clientY;
+      g.moved = false;
+      g.stepped = false;
     },
     [isMobile, showOverlay, isCartOpen]
   );
@@ -490,132 +359,107 @@ export default function VideoPage() {
       : CAM_POS_DESKTOP;
 
   return (
-    <KeyboardControls map={KEYBOARD_MAP}>
-      <main className={styles.main}>
-        <SiteHeader fixed showCart />
+    <main className={styles.main}>
+      <SiteHeader fixed showCart />
 
-        {/* Persistent UI elements */}
-        <p className={styles.selected}>
-          {selected !== null && modelsConfig[selected]?.text}
-        </p>
-        <VideoClock />
+      {/* Persistent UI elements */}
+      <p className={styles.selected}>
+        {selected !== null && modelsConfig[selected]?.text}
+      </p>
+      <VideoClock paused={isTabHidden} />
 
-        <div
-          className={styles.grid}
-          onPointerDownCapture={handleGridPointerDownCapture}
-          onPointerMoveCapture={handleGridPointerMoveCapture}
-          onPointerUpCapture={handleGridPointerUpCapture}
-          onPointerCancelCapture={handleGridPointerCancelCapture}
-          onClick={handleGridClick}
+      <div
+        className={styles.grid}
+        onPointerDownCapture={handleGridPointerDownCapture}
+        onPointerMoveCapture={handleGridPointerMoveCapture}
+        onPointerUpCapture={handleGridPointerUpCapture}
+        onPointerCancelCapture={handleGridPointerCancelCapture}
+        onClick={handleGridClick}
+      >
+        <Canvas
+          shadows
+          dpr={showOverlay ? 1 : CANVAS_DPR_ACTIVE}
+          frameloop={showOverlay || isTabHidden || isCartOpen ? "demand" : "always"}
+          performance={CANVAS_PERF}
+          gl={CANVAS_GL}
         >
-          <Canvas
-            shadows
-            dpr={showOverlay ? 1 : CANVAS_DPR_ACTIVE}
-            frameloop={showOverlay || isTabHidden || isCartOpen ? "demand" : "always"}
-            performance={CANVAS_PERF}
-            gl={CANVAS_GL}
-          >
-            <Suspense fallback={null}>
-              <Camera
-                basePosition={cameraBasePosition}
-                lookAt={CAM_LOOK_AT}
-                fov={isPortraitGrid ? 38 : 36}
-                portraitFov={38}
-                targetHalfWidth={isPortraitGrid ? 3.85 : 7.4}
-                responsivePortrait
-              />
+          <Suspense fallback={null}>
+            <Camera
+              basePosition={cameraBasePosition}
+              lookAt={CAM_LOOK_AT}
+              fov={isPortraitGrid ? 38 : 36}
+              portraitFov={38}
+              targetHalfWidth={isPortraitGrid ? 3.85 : 7.4}
+              responsivePortrait
+            />
 
-              {/* Side-raking key light + ACES Filmic tone mapping for rich saturation and head shading */}
-              <ambientLight intensity={0.12} />
-              <hemisphereLight args={HEMI_ARGS} />
+            {/* Side-raking key light + ACES Filmic tone mapping for rich saturation and head shading */}
+            <ambientLight intensity={0.12} />
+            <hemisphereLight args={HEMI_ARGS} />
 
-              <directionalLight
-                position={KEY_LIGHT_POS}
-                intensity={1.55}
-                castShadow
-                shadow-mapSize={SHADOW_MAP_SIZE}
-                shadow-camera-near={2}
-                shadow-camera-far={38}
-                shadow-camera-left={-11.5}
-                shadow-camera-right={11.5}
-                shadow-camera-top={11.5}
-                shadow-camera-bottom={-11.5}
-                shadow-bias={-0.0004}
-                shadow-normalBias={0.035}
-              />
+            <directionalLight
+              position={KEY_LIGHT_POS}
+              intensity={1.55}
+              castShadow
+              shadow-mapSize={SHADOW_MAP_SIZE}
+              shadow-camera-near={2}
+              shadow-camera-far={38}
+              shadow-camera-left={-11.5}
+              shadow-camera-right={11.5}
+              shadow-camera-top={11.5}
+              shadow-camera-bottom={-11.5}
+              shadow-bias={-0.0004}
+              shadow-normalBias={0.035}
+            />
 
-              {/* Subtle low cool rim light so silhouettes separate cleanly without blowing out head tops */}
-              <directionalLight
-                position={RIM_LIGHT_POS}
-                intensity={0.65}
-                color="#8fb4ff"
-              />
+            {/* Subtle low cool rim light so silhouettes separate cleanly without blowing out head tops */}
+            <directionalLight
+              position={RIM_LIGHT_POS}
+              intensity={0.65}
+              color="#8fb4ff"
+            />
 
-              <group position={MODELS_GROUP_POS}>
-                {modelsConfig.map((model, idx) => (
-                  <Model
-                    key={model.name}
-                    model={model}
-                    idx={idx}
-                    gridCols={gridCols}
-                    gridRows={gridRows}
-                    spacingX={spacingX}
-                    spacingZ={spacingZ}
-                    select={setSelected}
-                    onOpen={openVideo}
-                    overlayOpen={showOverlay}
-                    isSelected={selected === idx}
-                    isMobile={isMobile}
-                  />
-                ))}
-              </group>
-
-              <EffectComposer multisampling={0} enabled={!showOverlay}>
-                <Ps2CrtEffect />
-                <Bloom
-                  intensity={0.46}
-                  luminanceThreshold={1.08}
-                  mipmapBlur
+            <group position={MODELS_GROUP_POS}>
+              {modelsConfig.map((model, idx) => (
+                <Model
+                  key={model.name}
+                  model={model}
+                  idx={idx}
+                  gridCols={gridCols}
+                  gridRows={gridRows}
+                  spacingX={spacingX}
+                  spacingZ={spacingZ}
+                  select={setSelected}
+                  onOpen={openVideo}
+                  overlayOpen={showOverlay}
+                  isSelected={selected === idx}
+                  isMobile={isMobile}
                 />
-                <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-              </EffectComposer>
+              ))}
+            </group>
 
-              <KeyboardHandler
-                onMove={stepSelection}
-                onSelect={openSelectedVideo}
+            <ModelsReadySignal onReady={handleModelsReady} />
+
+            <EffectComposer multisampling={0} enabled={!showOverlay}>
+              <Ps2CrtEffect />
+              <Bloom
+                intensity={0.46}
+                luminanceThreshold={1.08}
+                mipmapBlur
               />
-            </Suspense>
-          </Canvas>
-        </div>
+              <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+            </EffectComposer>
+          </Suspense>
+        </Canvas>
+      </div>
 
-        {showOverlay && (
-          <Overlay
-            hash={hash}
-            isMobile={isMobile}
-            onClose={handleOverlayClose}
-          />
-        )}
-      </main>
-    </KeyboardControls>
+      {showOverlay && (
+        <Overlay
+          hash={hash}
+          isMobile={isMobile}
+          onClose={handleOverlayClose}
+        />
+      )}
+    </main>
   );
-}
-
-function KeyboardHandler({ onMove, onSelect }) {
-  const [, get] = useKeyboardControls();
-
-  useEffect(() => {
-    const handleKeyDown = () => {
-      const { up, down, left, right, enter } = get();
-      if (up) onMove("up");
-      if (down) onMove("down");
-      if (left) onMove("left");
-      if (right) onMove("right");
-      if (enter) onSelect();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [get, onMove, onSelect]);
-
-  return null;
 }

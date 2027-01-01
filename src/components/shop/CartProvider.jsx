@@ -16,9 +16,11 @@ import { usePageTransition } from "@/components/layout/PageTransition";
 import StarryBackground from "@/components/effects/StarryBackground";
 import {
   buildCartItemKey,
+  formatMoney,
   parseUnitPrice,
   resolveMaxCartQty,
 } from "@/lib/cartUtils";
+import { normalizeSizeValue } from "@/lib/shopItemUtils";
 
 const STORAGE_KEY = "ppl-cart-v1";
 const SIZE_STORAGE_KEY = "ppl-selected-size-v1";
@@ -59,9 +61,81 @@ const StaticStarryBackdrop = memo(function StaticStarryBackdrop() {
 });
 
 const CartContext = createContext(null);
+const CartOpenContext = createContext(false);
 
-export function formatMoney(amount) {
-  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+export { formatMoney };
+
+function sanitizeHydratedCartItems(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seenKeys = new Set();
+  const valid = [];
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const slug = typeof entry.slug === "string" ? entry.slug.trim() : "";
+    const title = typeof entry.title === "string" ? entry.title.trim() : "";
+    const size = normalizeSizeValue(entry.size);
+    const rawQty = Number(entry.quantity);
+    if (!slug || !title || !size || !Number.isFinite(rawQty) || rawQty < 1) {
+      continue;
+    }
+
+    const style =
+      typeof entry.style === "string" && entry.style.trim()
+        ? entry.style.trim()
+        : null;
+    const key =
+      typeof entry.key === "string" && entry.key.trim()
+        ? entry.key.trim()
+        : buildCartItemKey(slug, size, style);
+    if (seenKeys.has(key)) continue;
+
+    const maxQuantity =
+      typeof entry.maxQuantity === "number" &&
+      Number.isFinite(entry.maxQuantity) &&
+      entry.maxQuantity >= 0
+        ? entry.maxQuantity
+        : null;
+    const cap = resolveMaxCartQty(maxQuantity, null);
+    if (cap <= 0) continue;
+
+    const quantity = Math.max(1, Math.min(cap, Math.floor(rawQty)));
+    const unitPrice =
+      typeof entry.unitPrice === "number" &&
+      Number.isFinite(entry.unitPrice) &&
+      entry.unitPrice >= 0
+        ? entry.unitPrice
+        : parseUnitPrice(entry.price);
+    const price =
+      typeof entry.price === "string" && entry.price.trim()
+        ? entry.price
+        : formatMoney(unitPrice);
+
+    seenKeys.add(key);
+    valid.push({
+      key,
+      slug,
+      title,
+      price,
+      unitPrice,
+      style,
+      styleLabel:
+        typeof entry.styleLabel === "string" && entry.styleLabel.trim()
+          ? entry.styleLabel
+          : null,
+      size,
+      sizeLabel:
+        typeof entry.sizeLabel === "string" && entry.sizeLabel.trim()
+          ? entry.sizeLabel
+          : size,
+      image: typeof entry.image === "string" ? entry.image : "",
+      quantity,
+      maxQuantity: cap,
+      printfulSyncVariantId: entry.printfulSyncVariantId || null,
+    });
+  }
+
+  return valid;
 }
 
 export function CartProvider({ children }) {
@@ -74,6 +148,7 @@ export function CartProvider({ children }) {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [liveStock, setLiveStock] = useState(null);
   const [preferredSize, setPreferredSize] = useState(null);
+  const [stockRefreshVersion, setStockRefreshVersion] = useState(0);
   const clearedBeforeHydrationRef = useRef(false);
   const stockFetchedRef = useRef(false);
   const itemsRef = useRef(items);
@@ -118,7 +193,7 @@ export function CartProvider({ children }) {
         stockFetchedRef.current = false;
       }
     };
-  }, [needsLiveStock]);
+  }, [needsLiveStock, stockRefreshVersion]);
 
   // Hydrate persisted cart on client mount to keep static/SSR markup deterministic
   useEffect(() => {
@@ -129,13 +204,14 @@ export function CartProvider({ children }) {
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
-              setItems(parsed);
+              setItems(sanitizeHydratedCartItems(parsed));
             }
           }
         }
         const savedSize = window.localStorage.getItem(SIZE_STORAGE_KEY);
-        if (typeof savedSize === "string" && savedSize.trim()) {
-          setPreferredSize(savedSize.trim().toLowerCase());
+        const normalizedSavedSize = normalizeSizeValue(savedSize);
+        if (normalizedSavedSize) {
+          setPreferredSize(normalizedSavedSize);
         }
       } catch {
         // Ignore storage read errors
@@ -165,10 +241,7 @@ export function CartProvider({ children }) {
   }, [preferredSize, hydrated]);
 
   const updatePreferredSize = useCallback((nextSize) => {
-    const normalized =
-      typeof nextSize === "string" && nextSize.trim()
-        ? nextSize.trim().toLowerCase()
-        : null;
+    const normalized = normalizeSizeValue(nextSize);
     if (!normalized) return;
     setPreferredSize(normalized);
   }, []);
@@ -195,6 +268,7 @@ export function CartProvider({ children }) {
     const key = buildCartItemKey(entry.slug, entry.size, entry.style);
     const liveCount = liveStockRef.current?.[key] ?? null;
     const maxQty = resolveMaxCartQty(entry.maxQuantity, liveCount);
+    if (maxQty <= 0) return;
     const qty = Math.max(1, Math.min(maxQty, Number(entry.quantity) || 1));
     const unitPrice =
       typeof entry.unitPrice === "number"
@@ -205,20 +279,22 @@ export function CartProvider({ children }) {
     setItems((prev) => {
       const existingIdx = prev.findIndex((i) => i.key === key);
       if (existingIdx !== -1) {
-        return prev.map((item, idx) => {
-          if (idx !== existingIdx) return item;
-          const cap = resolveMaxCartQty(
-            entry.maxQuantity ?? item.maxQuantity,
-            liveCount
-          );
-          return {
-            ...item,
-            maxQuantity: cap,
-            quantity: Math.min(cap, item.quantity + qty),
-            printfulSyncVariantId:
-              entry.printfulSyncVariantId || item.printfulSyncVariantId,
-          };
-        });
+        return prev
+          .map((item, idx) => {
+            if (idx !== existingIdx) return item;
+            const cap = resolveMaxCartQty(
+              entry.maxQuantity ?? item.maxQuantity,
+              liveCount
+            );
+            return {
+              ...item,
+              maxQuantity: cap,
+              quantity: Math.min(cap, item.quantity + qty),
+              printfulSyncVariantId:
+                entry.printfulSyncVariantId || item.printfulSyncVariantId,
+            };
+          })
+          .filter((item) => item.quantity > 0);
       }
       return [
         ...prev,
@@ -266,6 +342,8 @@ export function CartProvider({ children }) {
 
   const clearCart = useCallback(() => {
     clearedBeforeHydrationRef.current = true;
+    stockFetchedRef.current = false;
+    setStockRefreshVersion((v) => v + 1);
     setCheckoutError(null);
     setItems([]);
     try {
@@ -404,12 +482,18 @@ export function CartProvider({ children }) {
   );
 
   return (
-    <CartContext.Provider value={value}>
-      <StaticStarryBackdrop />
-      {children}
-      <CartDrawer />
-    </CartContext.Provider>
+    <CartOpenContext.Provider value={isOpen}>
+      <CartContext.Provider value={value}>
+        <StaticStarryBackdrop />
+        {children}
+        <CartDrawer />
+      </CartContext.Provider>
+    </CartOpenContext.Provider>
   );
+}
+
+export function useCartOpen() {
+  return useContext(CartOpenContext);
 }
 
 export function useCart() {

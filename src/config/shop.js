@@ -31,20 +31,6 @@ export const staticShopItems = [];
  * - `mockupOptionGroup`: Printful mockup style category (`"Flat"`, `"Ghost"`, etc.)
  * - `productTemplateId`: explicit Printful Product Template ID
  */
-const takeItAllInOverride = {
-  artCredit: "designed by @daosyn",
-  palette: {
-    wash: "rgba(32, 32, 36, 0.22)",
-    ascii: "#686870",
-    accent: "#c8c8ce",
-  },
-  description: `{3}{B} - Sorcery
-Surveil 2, then draw three cards. You lose 2 life.
-Foretell {1}{B}
-
-*I’ve got to learn to be more like the camera: to take it all in, baby. —Jonah*`,
-};
-
 export const printfulOverrides = {
   "find-your-own-line": {
     artCredit: "designed by @wizzy.starman",
@@ -101,8 +87,19 @@ do yourself a favor and go visit https://skins.webamp.org
 reminiscing is always a little bittersweet
 but oh it can be so sweet`,
   },
-  "take-it-all-in": takeItAllInOverride,
-  "take-it-all-in-update-back": takeItAllInOverride,
+  "take-it-all-in": {
+    artCredit: "designed by @daosyn",
+    palette: {
+      wash: "rgba(32, 32, 36, 0.22)",
+      ascii: "#686870",
+      accent: "#c8c8ce",
+    },
+    description: `{3}{B} - Sorcery
+Surveil 2, then draw three cards. You lose 2 life.
+Foretell {1}{B}
+
+*I’ve got to learn to be more like the camera: to take it all in, baby. —Jonah*`,
+  },
   "try-harder": {
     artCredit: "designed by @daosyn",
     palette: {

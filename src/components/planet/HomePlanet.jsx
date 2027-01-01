@@ -10,11 +10,6 @@ import {
   createSeededRandom,
 } from "@/config/planet";
 import { wrapAngle } from "@/lib/math";
-// Test climbing landmarks (uncomment alongside PLANET_SPOTS entries in config/planet.js):
-// import {
-//   MoonBoard2016Landmark,
-//   RedSeaBoulderLandmark,
-// } from "./ClimbingLandmarks";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -341,18 +336,25 @@ function buildSceneryBatches() {
 
 const SceneryBatches = memo(function SceneryBatches() {
   const batches = useMemo(() => buildSceneryBatches(), []);
+  const activeRef = useRef(null);
 
   useEffect(() => {
+    activeRef.current = batches;
     return () => {
-      for (let i = 0; i < batches.meshes.length; i++) {
-        batches.meshes[i].dispose();
-      }
-      for (let i = 0; i < batches.geometries.length; i++) {
-        batches.geometries[i].dispose();
-      }
-      for (let i = 0; i < batches.materials.length; i++) {
-        batches.materials[i].dispose();
-      }
+      activeRef.current = null;
+      queueMicrotask(() => {
+        if (activeRef.current !== batches) {
+          for (let i = 0; i < batches.meshes.length; i++) {
+            batches.meshes[i].dispose();
+          }
+          for (let i = 0; i < batches.geometries.length; i++) {
+            batches.geometries[i].dispose();
+          }
+          for (let i = 0; i < batches.materials.length; i++) {
+            batches.materials[i].dispose();
+          }
+        }
+      });
     };
   }, [batches]);
 
@@ -366,6 +368,44 @@ const SceneryBatches = memo(function SceneryBatches() {
 });
 
 const LANDMARK_SCALE = 2.25;
+
+// Shared geometries & static materials across SpotLandmark instances and repeated subparts
+const SPOT_RING_GEO = new THREE.RingGeometry(0.78, 1.02, 32);
+const SPOT_PAD_GEO = new THREE.CircleGeometry(0.78, 28);
+const SPOT_BEACON_GEO = new THREE.OctahedronGeometry(0.2, 0);
+const MAILBOX_RED_MAT = new THREE.MeshStandardMaterial({
+  color: "#e35633",
+  roughness: 0.45,
+});
+const GOLD_ACCENT_MAT = new THREE.MeshStandardMaterial({
+  color: "#f6df59",
+  roughness: 0.35,
+});
+const STORE_AWNING_XS = [-0.22, -0.11, 0, 0.11, 0.22];
+const STORE_AWNING_GEO = new THREE.BoxGeometry(0.11, 0.04, 0.2);
+const STORE_AWNING_BLUE_MAT = new THREE.MeshStandardMaterial({
+  color: "#6eb4e2",
+  roughness: 0.45,
+});
+const STORE_AWNING_WHITE_MAT = new THREE.MeshStandardMaterial({
+  color: "#f7f5ee",
+  roughness: 0.45,
+});
+const STORE_ROOF_BLUE_MAT = new THREE.MeshStandardMaterial({
+  color: "#5aa3d6",
+  roughness: 0.48,
+});
+const TV_KNOB_GEO = new THREE.CylinderGeometry(0.032, 0.032, 0.03, 10);
+const TV_ANTENNA_GEO = new THREE.CylinderGeometry(0.012, 0.016, 0.36, 8);
+const TV_ANTENNA_MAT = new THREE.MeshStandardMaterial({
+  color: "#d8dde6",
+  metalness: 0.5,
+  roughness: 0.3,
+});
+const RING_POS = [0, 0.095, 0];
+const PAD_POS = [0, 0.09, 0];
+const FLAT_ROT = [-Math.PI / 2, 0, 0];
+const BEACON_POS = [0, 2.45, 0];
 
 const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick }) {
   const spotGroupRef = useRef(null);
@@ -486,10 +526,11 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
       {/* Glowing Katamari ground ring */}
       <mesh
         ref={ringRef}
-        position={[0, 0.095, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
+        position={RING_POS}
+        rotation={FLAT_ROT}
+        geometry={SPOT_RING_GEO}
+        dispose={null}
       >
-        <ringGeometry args={[0.78, 1.02, 32]} />
         <meshBasicMaterial
           color={spot.accent}
           transparent
@@ -500,8 +541,12 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
       </mesh>
 
       {/* Soft inner pad */}
-      <mesh position={[0, 0.09, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.78, 28]} />
+      <mesh
+        position={PAD_POS}
+        rotation={FLAT_ROT}
+        geometry={SPOT_PAD_GEO}
+        dispose={null}
+      >
         <meshBasicMaterial
           color={spot.accent}
           transparent
@@ -520,17 +565,22 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
               <meshStandardMaterial color="#8f5d38" roughness={0.8} />
             </mesh>
             {/* Rounded retro red-orange mailbox body */}
-            <mesh position={[0, 0.56, 0]} castShadow>
+            <mesh
+              position={[0, 0.56, 0]}
+              material={MAILBOX_RED_MAT}
+              castShadow
+              dispose={null}
+            >
               <boxGeometry args={[0.32, 0.22, 0.48]} />
-              <meshStandardMaterial color="#e35633" roughness={0.45} />
             </mesh>
             <mesh
               position={[0, 0.67, 0]}
               rotation={[Math.PI / 2, 0, 0]}
+              material={MAILBOX_RED_MAT}
               castShadow
+              dispose={null}
             >
               <cylinderGeometry args={[0.16, 0.16, 0.48, 16]} />
-              <meshStandardMaterial color="#e35633" roughness={0.45} />
             </mesh>
             {/* White mail slot front door */}
             <mesh position={[0, 0.6, 0.245]}>
@@ -542,13 +592,21 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
               position={[0.18, 0.62, 0.02]}
               rotation={[isActive ? -0.15 : 1.25, 0, 0]}
             >
-              <mesh position={[0, 0.12, 0]} castShadow>
+              <mesh
+                position={[0, 0.12, 0]}
+                material={GOLD_ACCENT_MAT}
+                castShadow
+                dispose={null}
+              >
                 <boxGeometry args={[0.025, 0.24, 0.035]} />
-                <meshStandardMaterial color="#f6df59" roughness={0.35} />
               </mesh>
-              <mesh position={[0, 0.22, 0.055]} castShadow>
+              <mesh
+                position={[0, 0.22, 0.055]}
+                material={GOLD_ACCENT_MAT}
+                castShadow
+                dispose={null}
+              >
                 <boxGeometry args={[0.028, 0.09, 0.11]} />
-                <meshStandardMaterial color="#f6df59" roughness={0.35} />
               </mesh>
             </group>
           </group>
@@ -567,9 +625,13 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
               <meshStandardMaterial color="#f2efe4" roughness={0.62} />
             </mesh>
             {/* Sky-blue roof slab + decorative parapet fascia */}
-            <mesh position={[0, 0.55, 0]} castShadow>
+            <mesh
+              position={[0, 0.55, 0]}
+              material={STORE_ROOF_BLUE_MAT}
+              castShadow
+              dispose={null}
+            >
               <boxGeometry args={[0.68, 0.07, 0.54]} />
-              <meshStandardMaterial color="#5aa3d6" roughness={0.48} />
             </mesh>
             <mesh position={[0, 0.65, 0.21]} castShadow>
               <boxGeometry args={[0.56, 0.14, 0.06]} />
@@ -587,14 +649,19 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
             </mesh>
             {/* Cute striped storefront awning over front facade */}
             <group position={[0, 0.43, 0.31]} rotation={[0.36, 0, 0]}>
-              {[-0.22, -0.11, 0, 0.11, 0.22].map((ax, idx) => (
-                <mesh key={ax} position={[ax, 0, 0]} castShadow>
-                  <boxGeometry args={[0.11, 0.04, 0.2]} />
-                  <meshStandardMaterial
-                    color={idx % 2 === 0 ? "#6eb4e2" : "#f7f5ee"}
-                    roughness={0.45}
-                  />
-                </mesh>
+              {STORE_AWNING_XS.map((ax, idx) => (
+                <mesh
+                  key={ax}
+                  position={[ax, 0, 0]}
+                  geometry={STORE_AWNING_GEO}
+                  material={
+                    idx % 2 === 0
+                      ? STORE_AWNING_BLUE_MAT
+                      : STORE_AWNING_WHITE_MAT
+                  }
+                  castShadow
+                  dispose={null}
+                />
               ))}
             </group>
             {/* Warm glowing shop display window (left side of front) */}
@@ -608,9 +675,13 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
               />
             </mesh>
             {/* Window frame sill */}
-            <mesh position={[-0.13, 0.135, 0.258]} castShadow>
+            <mesh
+              position={[-0.13, 0.135, 0.258]}
+              material={STORE_ROOF_BLUE_MAT}
+              castShadow
+              dispose={null}
+            >
               <boxGeometry args={[0.27, 0.028, 0.04]} />
-              <meshStandardMaterial color="#5aa3d6" roughness={0.5} />
             </mesh>
             {/* Shop front door (right side of front) */}
             <mesh position={[0.15, 0.22, 0.244]} castShadow>
@@ -627,9 +698,12 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
                 roughness={0.2}
               />
             </mesh>
-            <mesh position={[0.205, 0.19, 0.265]}>
+            <mesh
+              position={[0.205, 0.19, 0.265]}
+              material={GOLD_ACCENT_MAT}
+              dispose={null}
+            >
               <sphereGeometry args={[0.018, 8, 8]} />
-              <meshStandardMaterial color="#f6df59" roughness={0.35} />
             </mesh>
             {/* Little rooftop chimney/AC block for charming 3D silhouette */}
             <mesh position={[-0.18, 0.64, -0.1]} castShadow>
@@ -667,41 +741,46 @@ const SpotLandmark = memo(function SpotLandmark({ spot, isActive, onSpotClick })
               />
             </mesh>
             {/* Channel knobs */}
-            <mesh position={[0.19, 0.5, 0.22]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.032, 0.032, 0.03, 10]} />
+            <mesh
+              position={[0.19, 0.5, 0.22]}
+              rotation={[Math.PI / 2, 0, 0]}
+              geometry={TV_KNOB_GEO}
+              dispose={null}
+            >
               <meshStandardMaterial color="#f6df59" roughness={0.4} />
             </mesh>
-            <mesh position={[0.19, 0.39, 0.22]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.032, 0.032, 0.03, 10]} />
+            <mesh
+              position={[0.19, 0.39, 0.22]}
+              rotation={[Math.PI / 2, 0, 0]}
+              geometry={TV_KNOB_GEO}
+              dispose={null}
+            >
               <meshStandardMaterial color="#3c414d" roughness={0.4} />
             </mesh>
             {/* Rabbit ear antennas */}
-            <mesh position={[-0.09, 0.78, -0.02]} rotation={[0, 0, 0.42]} castShadow>
-              <cylinderGeometry args={[0.012, 0.016, 0.36, 8]} />
-              <meshStandardMaterial color="#d8dde6" metalness={0.5} roughness={0.3} />
-            </mesh>
-            <mesh position={[0.09, 0.78, -0.02]} rotation={[0, 0, -0.42]} castShadow>
-              <cylinderGeometry args={[0.012, 0.016, 0.36, 8]} />
-              <meshStandardMaterial color="#d8dde6" metalness={0.5} roughness={0.3} />
-            </mesh>
+            <mesh
+              position={[-0.09, 0.78, -0.02]}
+              rotation={[0, 0, 0.42]}
+              geometry={TV_ANTENNA_GEO}
+              material={TV_ANTENNA_MAT}
+              castShadow
+              dispose={null}
+            />
+            <mesh
+              position={[0.09, 0.78, -0.02]}
+              rotation={[0, 0, -0.42]}
+              geometry={TV_ANTENNA_GEO}
+              material={TV_ANTENNA_MAT}
+              castShadow
+              dispose={null}
+            />
           </group>
         )}
-
-        {/* Test climbing landmarks (uncomment alongside PLANET_SPOTS entries in config/planet.js):
-        {spot.kind === "moonboard" && (
-          <MoonBoard2016Landmark isActive={isActive} />
-        )}
-
-        {spot.kind === "redsea" && (
-          <RedSeaBoulderLandmark isActive={isActive} />
-        )}
-        */}
       </group>
 
       {/* Floating Katamari-style diamond beacon above the oversized landmark */}
-      <group ref={beaconRef} position={[0, 2.45, 0]}>
-        <mesh castShadow>
-          <octahedronGeometry args={[0.2, 0]} />
+      <group ref={beaconRef} position={BEACON_POS}>
+        <mesh geometry={SPOT_BEACON_GEO} castShadow dispose={null}>
           <meshStandardMaterial
             color={spot.accent}
             emissive={spot.accent}
@@ -734,6 +813,7 @@ const CLOUD_PUFFS = [
  */
 const OrbitingClouds = memo(function OrbitingClouds() {
   const cloudsRef = useRef(null);
+  const activeRef = useRef(null);
 
   const cloudBatch = useMemo(() => {
     const geometry = new THREE.SphereGeometry(1, 12, 10);
@@ -742,6 +822,7 @@ const OrbitingClouds = memo(function OrbitingClouds() {
       roughness: 0.85,
       transparent: true,
       opacity: 0.86,
+      depthWrite: false,
     });
     const mesh = new THREE.InstancedMesh(
       geometry,
@@ -783,10 +864,16 @@ const OrbitingClouds = memo(function OrbitingClouds() {
   }, []);
 
   useEffect(() => {
+    activeRef.current = cloudBatch;
     return () => {
-      cloudBatch.mesh.dispose();
-      cloudBatch.geometry.dispose();
-      cloudBatch.material.dispose();
+      activeRef.current = null;
+      queueMicrotask(() => {
+        if (activeRef.current !== cloudBatch) {
+          cloudBatch.mesh.dispose();
+          cloudBatch.geometry.dispose();
+          cloudBatch.material.dispose();
+        }
+      });
     };
   }, [cloudBatch]);
 
@@ -800,19 +887,25 @@ const OrbitingClouds = memo(function OrbitingClouds() {
   return <primitive ref={cloudsRef} object={cloudBatch.mesh} dispose={null} />;
 });
 
+const HALO_SPHERE_ARGS = [PLANET_RADIUS * 1.075, 32, 24];
+const PLANET_SPHERE_ARGS = [PLANET_RADIUS, 56, 40];
+
 /**
  * The rotating Katamari Damacy Home Planet sphere + scenery + 3 contact spots.
  */
-export default function HomePlanet({
-  globeRef,
-  activeSpotId,
-  onSpotClick,
-}) {
+function HomePlanet({ globeRef, activeSpotId, onSpotClick }) {
   const planetTex = useMemo(() => createPlanetTexture(), []);
+  const activeTexRef = useRef(null);
 
   useEffect(() => {
+    activeTexRef.current = planetTex;
     return () => {
-      planetTex?.dispose();
+      activeTexRef.current = null;
+      queueMicrotask(() => {
+        if (activeTexRef.current !== planetTex) {
+          planetTex?.dispose();
+        }
+      });
     };
   }, [planetTex]);
 
@@ -820,7 +913,7 @@ export default function HomePlanet({
     <group>
       {/* Subtle atmospheric halo around the mini-planet */}
       <mesh>
-        <sphereGeometry args={[PLANET_RADIUS * 1.075, 32, 24]} />
+        <sphereGeometry args={HALO_SPHERE_ARGS} />
         <meshBasicMaterial
           color="#7be895"
           transparent
@@ -833,7 +926,7 @@ export default function HomePlanet({
       {/* Main rotating globe group driven by world-space quaternions */}
       <group ref={globeRef}>
         <mesh receiveShadow>
-          <sphereGeometry args={[PLANET_RADIUS, 56, 40]} />
+          <sphereGeometry args={PLANET_SPHERE_ARGS} />
           <meshStandardMaterial
             map={planetTex}
             roughness={0.82}
@@ -860,3 +953,5 @@ export default function HomePlanet({
     </group>
   );
 }
+
+export default memo(HomePlanet);

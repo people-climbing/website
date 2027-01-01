@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { Effect, BlendFunction } from "postprocessing";
 import * as THREE from "three";
@@ -102,6 +102,7 @@ class SelectiveAsciiEffectImpl extends Effect {
   constructor() {
     const atlasTex = createAsciiAtlasTexture();
     const maskRT = new THREE.WebGLRenderTarget(1, 1, {
+      format: THREE.RedFormat,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       depthBuffer: true,
@@ -122,6 +123,7 @@ class SelectiveAsciiEffectImpl extends Effect {
     this.maskRT = maskRT;
     this.blackOccluderMat = new THREE.MeshBasicMaterial({
       color: 0x000000,
+      colorWrite: false,
     });
     this.whiteMaskMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -134,6 +136,8 @@ class SelectiveAsciiEffectImpl extends Effect {
     this.planetGroupRef = null;
     this.cosmosGroupRef = null;
     this.isMobile = false;
+    this.lastDpr = -1;
+    this.lastIsMobile = null;
 
     this.cachedPlanetGroup = null;
     this.cachedMonomoGroup = null;
@@ -200,17 +204,21 @@ class SelectiveAsciiEffectImpl extends Effect {
     }
 
     const dpr = renderer.getPixelRatio();
-    const cellSizeUniform = this.uniforms.get("uCellSize");
-    if (cellSizeUniform) {
-      if (this.isMobile) {
-        const cellW = Math.max(5, Math.round(MOBILE_CELL_WIDTH * dpr));
-        const cellH = Math.max(8, Math.round(MOBILE_CELL_HEIGHT * dpr));
-        cellSizeUniform.value.set(cellW, cellH);
-      } else {
-        cellSizeUniform.value.set(
-          DESKTOP_CELL_WIDTH * dpr,
-          DESKTOP_CELL_HEIGHT * dpr
-        );
+    if (dpr !== this.lastDpr || this.isMobile !== this.lastIsMobile) {
+      this.lastDpr = dpr;
+      this.lastIsMobile = this.isMobile;
+      const cellSizeUniform = this.uniforms.get("uCellSize");
+      if (cellSizeUniform) {
+        if (this.isMobile) {
+          const cellW = Math.max(5, Math.round(MOBILE_CELL_WIDTH * dpr));
+          const cellH = Math.max(8, Math.round(MOBILE_CELL_HEIGHT * dpr));
+          cellSizeUniform.value.set(cellW, cellH);
+        } else {
+          cellSizeUniform.value.set(
+            DESKTOP_CELL_WIDTH * dpr,
+            DESKTOP_CELL_HEIGHT * dpr
+          );
+        }
       }
     }
 
@@ -283,10 +291,6 @@ class SelectiveAsciiEffectImpl extends Effect {
     this.excludedPrevVis.length = 0;
     this.cachedPlanetGroup = null;
     this.cachedMonomoGroup = null;
-    this.atlasTex?.dispose();
-    this.maskRT?.dispose();
-    this.blackOccluderMat?.dispose();
-    this.whiteMaskMat?.dispose();
   }
 }
 
@@ -294,7 +298,7 @@ class SelectiveAsciiEffectImpl extends Effect {
  * Applies a crisp colored GPU ASCII filter to the planet, scenery, landmarks,
  * and distant moons while leaving Monomo's depth-tested 3D silhouette untouched.
  */
-export default function SelectiveAsciiEffect({
+function SelectiveAsciiEffect({
   monomoGroupRef,
   planetGroupRef,
   cosmosGroupRef,
@@ -303,6 +307,7 @@ export default function SelectiveAsciiEffect({
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const [effect] = useState(() => new SelectiveAsciiEffectImpl());
+  const activeEffectRef = useRef(null);
 
   useEffect(() => {
     effect.setTargets({
@@ -324,10 +329,18 @@ export default function SelectiveAsciiEffect({
   ]);
 
   useEffect(() => {
+    activeEffectRef.current = effect;
     return () => {
-      effect.dispose();
+      activeEffectRef.current = null;
+      queueMicrotask(() => {
+        if (activeEffectRef.current !== effect) {
+          effect.dispose();
+        }
+      });
     };
   }, [effect]);
 
   return <primitive object={effect} dispose={null} />;
 }
+
+export default memo(SelectiveAsciiEffect);

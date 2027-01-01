@@ -1,13 +1,21 @@
 import { createElement } from "react";
 
-export const DEFAULT_SIZES = [
-  { value: "small", label: "S" },
-  { value: "medium", label: "M" },
-  { value: "large", label: "L" },
-  { value: "xlarge", label: "XL" },
+const DEFAULT_SIZES = [
+  { value: "s", label: "S" },
+  { value: "m", label: "M" },
+  { value: "l", label: "L" },
+  { value: "xl", label: "XL" },
 ];
 
-export const SIZE_LABELS = {
+const SIZE_ALIASES = {
+  small: "s",
+  medium: "m",
+  large: "l",
+  xlarge: "xl",
+  "x-large": "xl",
+};
+
+const SIZE_LABELS = {
   xs: "XS",
   s: "S",
   m: "M",
@@ -15,23 +23,32 @@ export const SIZE_LABELS = {
   xl: "XL",
   "2xl": "2XL",
   "3xl": "3XL",
-  small: "S",
-  medium: "M",
-  large: "L",
-  xlarge: "XL",
 };
+
+const CREDIT_PREFIX_RE = /^art\s+by\b|^designed?\s+by\b|^photo\s+by\b|^by\b/i;
+
+export function normalizeSizeValue(rawSize) {
+  if (typeof rawSize !== "string" && typeof rawSize !== "number") return null;
+  const key = String(rawSize).trim().toLowerCase();
+  if (!key) return null;
+  return SIZE_ALIASES[key] || key;
+}
 
 export function resolveSizeOptions(itemSizes) {
   if (!Array.isArray(itemSizes) || itemSizes.length === 0) {
     return DEFAULT_SIZES;
   }
   return itemSizes.map((raw) => {
-    const key = String(raw).toLowerCase();
+    const key = normalizeSizeValue(raw) || String(raw).toLowerCase();
     return {
       value: key,
       label: SIZE_LABELS[key] || String(raw),
     };
   });
+}
+
+function formatCreditLabel(raw) {
+  return CREDIT_PREFIX_RE.test(raw) ? raw : `designed by ${raw}`;
 }
 
 function findHandleMatch(text) {
@@ -67,18 +84,14 @@ export function resolveArtCredit(artCredit) {
   if (typeof artCredit === "string") {
     const trimmed = artCredit.trim();
     if (!trimmed) return null;
-    const label = /^art\s+by\b|^designed?\s+by\b|^photo\s+by\b|^by\b/i.test(trimmed)
-      ? trimmed
-      : `designed by ${trimmed}`;
+    const label = formatCreditLabel(trimmed);
     const href = findHandleMatch(label)?.href || null;
     return splitCreditLink(label, href);
   }
   if (typeof artCredit === "object") {
     const raw = (artCredit.label || artCredit.text || artCredit.handle || "").trim();
     if (!raw) return null;
-    const label = /^art\s+by\b|^designed?\s+by\b|^photo\s+by\b|^by\b/i.test(raw)
-      ? raw
-      : `designed by ${raw}`;
+    const label = formatCreditLabel(raw);
     const hasExplicitHref = "href" in artCredit;
     const href = hasExplicitHref
       ? artCredit.href || null

@@ -17,6 +17,7 @@ import {
   getShopItemPalette,
   shopItemOrder,
 } from "@/config/shop";
+import { prefersReducedMotion } from "@/hooks/useBrowserState";
 import styles from "./PageTransition.module.css";
 
 const EXIT_DURATION_MS = 320;
@@ -117,13 +118,6 @@ function buildTransitionHolds(compact = false) {
   });
 }
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 function waitForWindowLoad() {
   if (typeof window === "undefined" || document.readyState === "complete") {
     return Promise.resolve();
@@ -199,12 +193,17 @@ export function PageTransitionProvider({ children }) {
     }
   }, [stopLoopInterval]);
 
-  const pushWave = useCallback(() => {
-    const wave = {
+  const createWave = useCallback(
+    (compact = false) => ({
       id: waveIdRef.current++,
       createdAt: Date.now(),
-      holds: buildTransitionHolds(false),
-    };
+      holds: buildTransitionHolds(compact),
+    }),
+    []
+  );
+
+  const pushWave = useCallback(() => {
+    const wave = createWave(false);
     setTransition((prev) => {
       const cutoff = wave.createdAt - WAVE_LIFETIME_MS;
       const kept = prev.waves.filter((w) => w.createdAt >= cutoff).slice(-2);
@@ -213,7 +212,7 @@ export function PageTransitionProvider({ children }) {
         waves: [...kept, wave],
       };
     });
-  }, []);
+  }, [createWave]);
 
   const beginEnterPhase = useCallback(
     (overridePalette = null, spawnFreshWave = false) => {
@@ -229,13 +228,7 @@ export function PageTransitionProvider({ children }) {
 
       phaseRef.current = "entering";
 
-      const freshWave = spawnFreshWave
-        ? {
-            id: waveIdRef.current++,
-            createdAt: Date.now(),
-            holds: buildTransitionHolds(true),
-          }
-        : null;
+      const freshWave = spawnFreshWave ? createWave(true) : null;
 
       setTransition((prev) => ({
         ...prev,
@@ -256,7 +249,7 @@ export function PageTransitionProvider({ children }) {
         }));
       }, ENTER_DURATION_MS);
     },
-    [stopLoopInterval]
+    [stopLoopInterval, createWave]
   );
 
   const startHoldLoop = useCallback(
@@ -272,13 +265,7 @@ export function PageTransitionProvider({ children }) {
 
       phaseRef.current = "loading";
 
-      const initialWave = immediateWave
-        ? {
-            id: waveIdRef.current++,
-            createdAt: Date.now(),
-            holds: buildTransitionHolds(false),
-          }
-        : null;
+      const initialWave = immediateWave ? createWave(false) : null;
 
       setTransition((prev) => ({
         ...prev,
@@ -313,7 +300,7 @@ export function PageTransitionProvider({ children }) {
         }, MAX_LOADING_WAIT_MS);
       }
     },
-    [pushWave, beginEnterPhase]
+    [pushWave, beginEnterPhase, createWave]
   );
 
   const acquireLoadingLock = useCallback(
@@ -366,13 +353,10 @@ export function PageTransitionProvider({ children }) {
       }
 
       clearAllTimers();
+      router.prefetch(href);
 
       const palette = resolveTransitionPalette(targetNorm);
-      const firstWave = {
-        id: waveIdRef.current++,
-        createdAt: Date.now(),
-        holds: buildTransitionHolds(false),
-      };
+      const firstWave = createWave(false);
 
       phaseRef.current = "exiting";
 
@@ -395,7 +379,7 @@ export function PageTransitionProvider({ children }) {
         }, ROUTE_SLOW_LOOP_DELAY_MS);
       }, EXIT_DURATION_MS);
     },
-    [router, clearAllTimers, startHoldLoop]
+    [router, clearAllTimers, createWave, startHoldLoop]
   );
 
   // Trigger enter reveal (or hold loop if the new page acquired a loading lock) on pathname change
@@ -625,14 +609,19 @@ export function usePageTransition() {
  * (e.g. 3D GLTF models, Stripe Elements, etc.). While `isLoading` is true,
  * the MoonBoard hold transition smoothly loops until loading finishes.
  */
-export function usePageLoadingLock(isLoading, lockId) {
+export function usePageLoadingLock(isLoading, lockId, timeoutMs = 0) {
   const { acquireLoadingLock, releaseLoadingLock } = usePageTransition();
 
   useIsomorphicLayoutEffect(() => {
     if (!isLoading) return;
     acquireLoadingLock(lockId);
+    const timer =
+      timeoutMs > 0
+        ? window.setTimeout(() => releaseLoadingLock(lockId), timeoutMs)
+        : null;
     return () => {
+      if (timer !== null) window.clearTimeout(timer);
       releaseLoadingLock(lockId);
     };
-  }, [isLoading, lockId, acquireLoadingLock, releaseLoadingLock]);
+  }, [isLoading, lockId, timeoutMs, acquireLoadingLock, releaseLoadingLock]);
 }

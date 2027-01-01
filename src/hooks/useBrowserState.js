@@ -3,6 +3,23 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export const MOBILE_MEDIA_QUERY = "(max-width: 850px), (pointer: coarse)";
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+const mediaQueryCache = new Map();
+
+function getMediaQueryList(query) {
+  if (typeof window === "undefined") return null;
+  let mq = mediaQueryCache.get(query);
+  if (!mq) {
+    mq = window.matchMedia(query);
+    mediaQueryCache.set(query, mq);
+  }
+  return mq;
+}
+
+export function prefersReducedMotion() {
+  return getMediaQueryList(REDUCED_MOTION_QUERY)?.matches ?? false;
+}
 
 /**
  * Hydration-safe media query subscription powered by useSyncExternalStore.
@@ -11,8 +28,8 @@ export const MOBILE_MEDIA_QUERY = "(max-width: 850px), (pointer: coarse)";
 export function useMediaQuery(query) {
   const subscribe = useCallback(
     (onStoreChange) => {
-      if (typeof window === "undefined") return () => {};
-      const mq = window.matchMedia(query);
+      const mq = getMediaQueryList(query);
+      if (!mq) return () => {};
       mq.addEventListener("change", onStoreChange);
       return () => mq.removeEventListener("change", onStoreChange);
     },
@@ -20,11 +37,27 @@ export function useMediaQuery(query) {
   );
 
   const getSnapshot = useCallback(() => {
-    if (typeof window === "undefined") return false;
-    return window.matchMedia(query).matches;
+    return getMediaQueryList(query)?.matches ?? false;
   }, [query]);
 
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
+}
+
+export function usePrefersReducedMotion() {
+  return useMediaQuery(REDUCED_MOTION_QUERY);
+}
+
+const emptySubscribe = () => () => {};
+
+/**
+ * Hydration-safe mounted check (false on SSR and initial hydration, true on client).
+ */
+export function useIsMounted() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 }
 
 function subscribeVisibility(onStoreChange) {
@@ -43,6 +76,19 @@ function getDocumentHidden() {
  */
 export function useDocumentHidden() {
   return useSyncExternalStore(subscribeVisibility, getDocumentHidden, () => false);
+}
+
+/**
+ * Returns true if the event target is a form control, editable element, or
+ * (optionally) a link/button so global keyboard shortcuts don't hijack typing
+ * or focused controls.
+ */
+export function isInteractiveEventTarget(target, includeLinksAndButtons = true) {
+  if (!target || typeof target.closest !== "function") return false;
+  const selector = includeLinksAndButtons
+    ? 'a, button, input, textarea, select, [contenteditable="true"]'
+    : 'input, textarea, select, [contenteditable="true"]';
+  return Boolean(target.closest(selector));
 }
 
 /**
@@ -110,10 +156,13 @@ export function useCartCountFlicker(hydrated, totalCount, enabled = true) {
 export function startThrottledRaf({ intervalMs, onFrame }) {
   if (typeof window === "undefined") return () => {};
 
-  const reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotionMq = getMediaQueryList(REDUCED_MOTION_QUERY);
   let rafId = 0;
   let lastTick = 0;
   let disposed = false;
+  // Small 1ms tolerance prevents 60Hz ticks (e.g. 66.6ms vs 66.67ms at 15fps)
+  // from slipping an extra display frame.
+  const threshold = Math.max(0, intervalMs - 1);
 
   const stop = () => {
     if (rafId) {
@@ -123,11 +172,11 @@ export function startThrottledRaf({ intervalMs, onFrame }) {
   };
 
   const loop = (now) => {
-    if (disposed || document.hidden || reducedMotionMq.matches) {
+    if (disposed || document.hidden || reducedMotionMq?.matches) {
       rafId = 0;
       return;
     }
-    if (lastTick === 0 || now - lastTick >= intervalMs) {
+    if (lastTick === 0 || now - lastTick >= threshold) {
       lastTick = now;
       onFrame(now);
     }
@@ -136,7 +185,7 @@ export function startThrottledRaf({ intervalMs, onFrame }) {
 
   const sync = () => {
     if (disposed) return;
-    if (document.hidden || reducedMotionMq.matches) {
+    if (document.hidden || reducedMotionMq?.matches) {
       stop();
     } else if (!rafId) {
       lastTick = 0;
@@ -146,12 +195,12 @@ export function startThrottledRaf({ intervalMs, onFrame }) {
 
   sync();
   document.addEventListener("visibilitychange", sync);
-  reducedMotionMq.addEventListener("change", sync);
+  reducedMotionMq?.addEventListener("change", sync);
 
   return () => {
     disposed = true;
     stop();
     document.removeEventListener("visibilitychange", sync);
-    reducedMotionMq.removeEventListener("change", sync);
+    reducedMotionMq?.removeEventListener("change", sync);
   };
 }

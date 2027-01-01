@@ -1,10 +1,14 @@
 "use client";
-import { memo, useRef, useEffect, useMemo, useState } from "react";
+import { memo, useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { wrapAngle } from "@/lib/math";
+import {
+  clonePreparedGltf,
+  disposeClonedSkeletons,
+  findClip,
+} from "@/lib/monomoRig";
 
 const DANCE_BPM = 124;
 const BEATS_PER_SECOND = DANCE_BPM / 60;
@@ -20,7 +24,7 @@ const SHARED_HITBOX_MAT = new THREE.MeshBasicMaterial({
   depthWrite: false,
   side: THREE.DoubleSide,
 });
-const SHARED_RING_GEO = new THREE.CircleGeometry(0.6, 64);
+const SHARED_RING_GEO = new THREE.CircleGeometry(0.6, 32);
 const SHARED_RING_MAT = new THREE.MeshStandardMaterial({
   color: "white",
   emissive: "white",
@@ -29,6 +33,11 @@ const SHARED_RING_MAT = new THREE.MeshStandardMaterial({
   opacity: 0.8,
   toneMapped: false,
 });
+const DEFAULT_HITBOX_CENTER = [0, FLOOR_Y + 0.72, 0];
+const DEFAULT_HITBOX_SIZE = [1.45, 1.45, 1.45];
+const RING_POS = [0, FLOOR_Y + 0.01, 0];
+const RING_ROT = [-Math.PI / 2, 0, 0];
+const DANCE_POS = [0, FLOOR_Y, 0];
 
 const DANCE_POSE_SCRATCH = {
   x: 0,
@@ -132,9 +141,11 @@ function Model({
   isMobile = false,
 }) {
   const hoverGroupRef = useRef();
+  const hitboxRef = useRef();
   const danceRef = useRef();
   const modelRef = useRef();
   const ringRef = useRef();
+  const activeSceneRef = useRef(null);
   const clickedRef = useRef(false);
   const pointerDownRef = useRef(null);
   const spinAngleRef = useRef(0);
@@ -153,16 +164,30 @@ function Model({
   });
   const modelPath = model.path ?? `/models/${model.name}/scene.gltf`;
   const { scene: sourceScene, animations } = useGLTF(modelPath);
-  const scene = useMemo(() => cloneSkinned(sourceScene), [sourceScene]);
+  const scene = useMemo(
+    () =>
+      clonePreparedGltf(sourceScene, { castShadow: true, receiveShadow: true }),
+    [sourceScene]
+  );
+
+  // StrictMode-safe disposal of cloned SkinnedMesh skeletons on unmount
+  useEffect(() => {
+    activeSceneRef.current = scene;
+    return () => {
+      activeSceneRef.current = null;
+      queueMicrotask(() => {
+        if (activeSceneRef.current !== scene) {
+          disposeClonedSkeletons(scene);
+        }
+      });
+    };
+  }, [scene]);
 
   const hoverClip = useMemo(
-    () => animations?.find((clip) => /^onhover$/i.test(clip.name)) ?? null,
+    () => findClip(animations, "onHover"),
     [animations]
   );
-  const idleClip = useMemo(
-    () => animations?.find((clip) => /^idle$/i.test(clip.name)) ?? null,
-    [animations]
-  );
+  const idleClip = useMemo(() => findClip(animations, "idle"), [animations]);
   const hasHoverAnimation = Boolean(hoverClip);
   const shouldLoopHover = model.hoverLoop !== false;
 
@@ -242,21 +267,6 @@ function Model({
     }
   }, [overlayOpen]);
 
-  // Enable self-shadowing & floor shadows and clear stale SkinnedMesh bounds
-  useEffect(() => {
-    scene.traverse((node) => {
-      if (node.isMesh) {
-        node.castShadow = true;
-        node.receiveShadow = true;
-      }
-      if (node.isSkinnedMesh) {
-        node.boundingBox = null;
-        node.boundingSphere = null;
-        node.frustumCulled = false;
-      }
-    });
-  }, [scene]);
-
   // Calculate centered grid position for any gridCols x gridRows layout
   const row = Math.floor(idx / gridCols);
   const col = idx % gridCols;
@@ -270,18 +280,13 @@ function Model({
   const baseScale = model.relativeScale / 100;
   const baseRotationY = model.relativeRotationY ?? 0;
 
-  // Tight per-model hitbox fitted to the actual scaled resting bounds so hover
-  // never floats above shorter models or blocks the row behind them.
-  const [hitbox, setHitbox] = useState(() => ({
-    size: [1.45, 1.45, 1.45],
-    center: [0, FLOOR_Y + 0.72, 0],
-  }));
-
-  // Measure after Idle mixer evaluates so skinned models are measured in standing pose
+  // Measure after Idle mixer evaluates so skinned models are measured in standing pose,
+  // mutating the hitbox mesh directly without triggering React re-renders.
   useEffect(() => {
     const hoverGroup = hoverGroupRef.current;
     const modelGroup = modelRef.current;
-    if (!hoverGroup || !modelGroup) return;
+    const hitboxMesh = hitboxRef.current;
+    if (!hoverGroup || !modelGroup || !hitboxMesh) return;
 
     hoverGroup.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(modelGroup);
@@ -317,18 +322,12 @@ function Model({
       FLOOR_Y + 1.1
     );
 
-    const rafId = requestAnimationFrame(() => {
-      setHitbox({
-        size: [nextW, nextH, nextD],
-        center: [
-          THREE.MathUtils.clamp(center.x, -0.45, 0.45),
-          clampedCenterY,
-          THREE.MathUtils.clamp(center.z, -0.45, 0.45),
-        ],
-      });
-    });
-
-    return () => cancelAnimationFrame(rafId);
+    hitboxMesh.position.set(
+      THREE.MathUtils.clamp(center.x, -0.45, 0.45),
+      clampedCenterY,
+      THREE.MathUtils.clamp(center.z, -0.45, 0.45)
+    );
+    hitboxMesh.scale.set(nextW, nextH, nextD);
   }, [scene, hoverClip, idleClip, baseScale, modelOffsetY, baseRotationY]);
 
   const handlePointerOver = (e) => {
@@ -576,8 +575,8 @@ function Model({
       <mesh
         ref={ringRef}
         visible={isSelected}
-        position={[0, FLOOR_Y + 0.01, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
+        position={RING_POS}
+        rotation={RING_ROT}
         geometry={SHARED_RING_GEO}
         material={SHARED_RING_MAT}
         receiveShadow
@@ -593,15 +592,16 @@ function Model({
       >
         {/* Stationary tightly-fitted hitbox so hover matches each model's real silhouette */}
         <mesh
-          position={hitbox.center}
-          scale={hitbox.size}
+          ref={hitboxRef}
+          position={DEFAULT_HITBOX_CENTER}
+          scale={DEFAULT_HITBOX_SIZE}
           geometry={SHARED_HITBOX_GEO}
           material={SHARED_HITBOX_MAT}
           dispose={null}
         />
 
         {/* Dance pivot anchored on the floor so squash-and-stretch and leans pivot from the feet */}
-        <group ref={danceRef} position={[0, FLOOR_Y, 0]} rotation-order="ZXY">
+        <group ref={danceRef} position={DANCE_POS} rotation-order="ZXY">
           {/* Model - positioned with its specific lift */}
           <group position={[0, modelOffsetY, 0]}>
             <group

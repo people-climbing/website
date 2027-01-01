@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { MOBILE_MEDIA_QUERY, startThrottledRaf } from "@/hooks/useBrowserState";
+import { memo, useEffect, useMemo, useRef } from "react";
+import {
+  MOBILE_MEDIA_QUERY,
+  startThrottledRaf,
+  useMediaQuery,
+} from "@/hooks/useBrowserState";
 import styles from "./AsciiAura.module.css";
 
 const RAMP = "  .lLpP";
 const RAMP_MAX = RAMP.length - 1;
+const NON_SPACE_GLYPH_COUNT = RAMP.length - 2; // ".lLpP"
+const GLYPH_STRIP_CACHE_MAX = 64;
 const BAYER_4X4 = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
   [3, 11, 1, 9],
   [15, 7, 13, 5],
 ];
+
+const auraGridCache = new Map();
+const glyphStripCache = new Map();
 
 /**
  * Precompute static per-cell polar/grid terms once per (cols, rows) so per-frame
@@ -62,13 +71,67 @@ function buildAuraGrid(cols, rows) {
   };
 }
 
+function getAuraGrid(cols, rows) {
+  const key = `${cols}x${rows}`;
+  let grid = auraGridCache.get(key);
+  if (!grid) {
+    grid = buildAuraGrid(cols, rows);
+    auraGridCache.set(key, grid);
+  }
+  return grid;
+}
+
+/**
+ * Pre-render the 5 non-space glyphs (".lLpP") into a tiny offscreen sprite strip
+ * per (font, color) so each frame blits via drawImage() instead of 1,200+ fillText() calls.
+ */
+function getAuraGlyphStrip(font, fontSize, color) {
+  if (typeof document === "undefined") return null;
+  const key = `${font}|${color}`;
+  const cached = glyphStripCache.get(key);
+  if (cached) return cached;
+
+  const cellW = Math.max(8, Math.ceil(fontSize * 1.2));
+  const cellH = Math.max(10, Math.ceil(fontSize * 1.5));
+  const canvas = document.createElement("canvas");
+  canvas.width = cellW * NON_SPACE_GLYPH_COUNT;
+  canvas.height = cellH;
+  const sCtx = canvas.getContext("2d", { alpha: true });
+  if (!sCtx) return null;
+
+  sCtx.font = font;
+  sCtx.fillStyle = color;
+  sCtx.textAlign = "center";
+  sCtx.textBaseline = "middle";
+
+  for (let i = 0; i < NON_SPACE_GLYPH_COUNT; i++) {
+    sCtx.fillText(RAMP[i + 2], i * cellW + cellW * 0.5, cellH * 0.5);
+  }
+
+  const strip = {
+    canvas,
+    cellW,
+    cellH,
+    halfW: cellW * 0.5,
+    halfH: cellH * 0.5,
+  };
+
+  if (glyphStripCache.size >= GLYPH_STRIP_CACHE_MAX) {
+    const oldestKey = glyphStripCache.keys().next().value;
+    if (oldestKey !== undefined) glyphStripCache.delete(oldestKey);
+  }
+  glyphStripCache.set(key, strip);
+  return strip;
+}
+
 /**
  * Draw one frame of the emanating radial ASCII aura directly onto a 2D canvas,
  * skipping empty space cells and off-canvas cells so animation never triggers
  * DOM text reflow/layout on mobile.
  */
 function drawAuraFrame(ctx, metrics, grid, t, seed, fillColor) {
-  const { width, height, stepX, stepY, offsetX, offsetY } = metrics;
+  const { width, height, stepX, stepY, offsetX, offsetY, font, fontSize } =
+    metrics;
   const {
     cols,
     rows,
@@ -82,7 +145,11 @@ function drawAuraFrame(ctx, metrics, grid, t, seed, fillColor) {
   } = grid;
 
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = fillColor;
+
+  const strip = getAuraGlyphStrip(font, fontSize, fillColor);
+  if (!strip) {
+    ctx.fillStyle = fillColor;
+  }
 
   const b0x = 0.5 + 0.24 * Math.cos(t * 1.1 + seed);
   const b0y = 0.5 + 0.24 * Math.sin(t * 0.9 + seed);
@@ -150,7 +217,21 @@ function drawAuraFrame(ctx, metrics, grid, t, seed, fillColor) {
       // Indices 0 and 1 in RAMP ("  .lLpP") are blank spaces
       if (charIdx <= 1) continue;
 
-      ctx.fillText(RAMP[charIdx], px, py);
+      if (strip) {
+        ctx.drawImage(
+          strip.canvas,
+          (charIdx - 2) * strip.cellW,
+          0,
+          strip.cellW,
+          strip.cellH,
+          Math.round(px - strip.halfW),
+          Math.round(py - strip.halfH),
+          strip.cellW,
+          strip.cellH
+        );
+      } else {
+        ctx.fillText(RAMP[charIdx], px, py);
+      }
     }
   }
 }
@@ -159,7 +240,7 @@ function drawAuraFrame(ctx, metrics, grid, t, seed, fillColor) {
  * Lightweight 2D canvas radial ASCII aura emanating from the center, static at
  * rest and animated when active without DOM text-layout thrashing.
  */
-export default function AsciiAura({
+function AsciiAura({
   active = false,
   cols = 28,
   rows = 24,
@@ -167,13 +248,20 @@ export default function AsciiAura({
   color,
   className = "",
 }) {
+  const isMobileLike = useMediaQuery(MOBILE_MEDIA_QUERY);
   const canvasRef = useRef(null);
   const colorRef = useRef(color || "#ffffff");
   const seedRef = useRef(seed);
   const timeRef = useRef(seed);
   const metricsRef = useRef(null);
-  const grid = useMemo(() => buildAuraGrid(cols, rows), [cols, rows]);
+  const grid = useMemo(() => getAuraGrid(cols, rows), [cols, rows]);
+  const gridRef = useRef(grid);
 
+  useEffect(() => {
+    gridRef.current = grid;
+  }, [grid]);
+
+  // Redraw when color/seed change (skipping initial mount before measure() runs)
   useEffect(() => {
     colorRef.current = color || "#ffffff";
     seedRef.current = seed;
@@ -182,8 +270,15 @@ export default function AsciiAura({
     if (!canvas || !metrics) return;
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
-    drawAuraFrame(ctx, metrics, grid, timeRef.current, seedRef.current, colorRef.current);
-  }, [color, seed, grid]);
+    drawAuraFrame(
+      ctx,
+      metrics,
+      gridRef.current,
+      timeRef.current,
+      seedRef.current,
+      colorRef.current
+    );
+  }, [color, seed]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -191,10 +286,10 @@ export default function AsciiAura({
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
-    const measure = () => {
+    const measure = (obsWidth, obsHeight) => {
       // Use untransformed layout dimensions so CSS scale() animations never shrink the buffer
-      const width = Math.max(1, Math.round(canvas.clientWidth));
-      const height = Math.max(1, Math.round(canvas.clientHeight));
+      const width = Math.max(1, Math.round(obsWidth ?? canvas.clientWidth));
+      const height = Math.max(1, Math.round(obsHeight ?? canvas.clientHeight));
       const computed = window.getComputedStyle(canvas);
       const fontSize = Number.parseFloat(computed.fontSize) || 14;
       const parsedLineHeight = Number.parseFloat(computed.lineHeight);
@@ -231,6 +326,8 @@ export default function AsciiAura({
         stepY,
         offsetX: (width - totalW) * 0.5,
         offsetY: (height - totalH) * 0.5,
+        font,
+        fontSize,
       };
 
       drawAuraFrame(
@@ -244,7 +341,14 @@ export default function AsciiAura({
     };
 
     measure();
-    const resizeObserver = new ResizeObserver(measure);
+    const resizeObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) {
+        measure(rect.width, rect.height);
+      } else {
+        measure();
+      }
+    });
     resizeObserver.observe(canvas);
 
     return () => {
@@ -259,21 +363,30 @@ export default function AsciiAura({
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
-    const isMobileLike = window.matchMedia(MOBILE_MEDIA_QUERY).matches;
     const frameInterval = isMobileLike ? 85 : 65;
-    const start = performance.now();
+    let lastNow = 0;
 
     return startThrottledRaf({
       intervalMs: frameInterval,
       onFrame: (now) => {
         const metrics = metricsRef.current;
         if (!metrics) return;
-        const t = (now - start) / 1000 + seedRef.current;
-        timeRef.current = t;
-        drawAuraFrame(ctx, metrics, grid, t, seedRef.current, colorRef.current);
+        if (lastNow > 0) {
+          const dt = Math.min(0.25, Math.max(0, (now - lastNow) / 1000));
+          timeRef.current += dt;
+        }
+        lastNow = now;
+        drawAuraFrame(
+          ctx,
+          metrics,
+          grid,
+          timeRef.current,
+          seedRef.current,
+          colorRef.current
+        );
       },
     });
-  }, [active, grid]);
+  }, [active, grid, isMobileLike]);
 
   return (
     <canvas
@@ -284,3 +397,5 @@ export default function AsciiAura({
     />
   );
 }
+
+export default memo(AsciiAura);

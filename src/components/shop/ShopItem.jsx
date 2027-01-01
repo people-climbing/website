@@ -3,11 +3,9 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -15,17 +13,21 @@ import "photoswipe/style.css";
 
 import AsciiAura from "@/components/effects/AsciiAura";
 import { usePageLoadingLock } from "@/components/layout/PageTransition";
-import { useCart } from "@/components/shop/CartProvider";
+import { useCart, useCartOpen } from "@/components/shop/CartProvider";
 import ShopItemMonomo from "@/components/shop/ShopItemMonomo";
+import usePanelAutoFit from "@/components/shop/usePanelAutoFit";
+import usePhotoSwipeLightbox from "@/components/shop/usePhotoSwipeLightbox";
 import SiteHeader from "@/components/layout/SiteHeader";
 import { getShopItemPalette } from "@/config/shop";
-import { useMediaQuery } from "@/hooks/useBrowserState";
+import { useIsMounted, useMediaQuery } from "@/hooks/useBrowserState";
 import { buildCartItemKey } from "@/lib/cartUtils";
 import {
+  normalizeSizeValue,
   renderLinkedText,
   resolveArtCredit,
   resolveSizeOptions,
 } from "@/lib/shopItemUtils";
+import { createSpring1D, createWheelStepController } from "@/lib/wheelStep";
 import styles from "./ShopItem.module.css";
 
 // Spring physics constants for snapping between desktop shirt images
@@ -33,18 +35,6 @@ const SPRING_STIFFNESS = 150;
 const SPRING_DAMPING = 22;
 const WHEEL_STEP_THRESHOLD = 24;
 const WHEEL_LOCK_MS = 280;
-
-const emptySubscribe = () => () => {};
-
-let photoSwipeLightboxPromise = null;
-function loadPhotoSwipeLightbox() {
-  if (!photoSwipeLightboxPromise) {
-    photoSwipeLightboxPromise = import("photoswipe/lightbox").then(
-      (mod) => mod.default
-    );
-  }
-  return photoSwipeLightboxPromise;
-}
 
 /**
  * Cav Empt-inspired product detail view styled in the main shop's starry ASCII theme.
@@ -99,12 +89,9 @@ export default function ShopItem({
     setPreferredSize,
   } = useCart();
 
+  const isCartOpen = useCartOpen();
   const isMobile = useMediaQuery("(max-width: 850px)");
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
+  const mounted = useIsMounted();
   const showMobileGallery = !mounted || isMobile;
   const showDesktopGallery = !mounted || !isMobile;
 
@@ -158,15 +145,16 @@ export default function ShopItem({
     styleAvailable,
   ]);
 
+  const normalizedPreferredSize = normalizeSizeValue(preferredSize);
   const activeSizeOption = useMemo(
     () =>
-      (preferredSize &&
+      (normalizedPreferredSize &&
         sizeOptions.find(
-          (opt) => opt.value === preferredSize && opt.available
+          (opt) => opt.value === normalizedPreferredSize && opt.available
         )) ||
       sizeOptions.find((opt) => opt.available) ||
       sizeOptions[0],
-    [sizeOptions, preferredSize]
+    [sizeOptions, normalizedPreferredSize]
   );
   const activeSize = activeSizeOption.value;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -177,13 +165,7 @@ export default function ShopItem({
     setMonomoReady(true);
   }, []);
 
-  useEffect(() => {
-    if (monomoReady) return;
-    const fallback = window.setTimeout(() => setMonomoReady(true), 10000);
-    return () => window.clearTimeout(fallback);
-  }, [monomoReady]);
-
-  usePageLoadingLock(!monomoReady, "shop-item-monomo");
+  usePageLoadingLock(!monomoReady, "shop-item-monomo", 10000);
 
   const currentCartKey = buildCartItemKey(item.slug, activeSize, activeStyleId);
   const inCartQty =
@@ -199,36 +181,16 @@ export default function ShopItem({
   const descriptionContentRef = useRef(null);
   const imageRefs = useRef([]);
   const mobileTrackRef = useRef(null);
-  const lightboxRef = useRef(null);
-  const lightboxDataSourceRef = useRef(null);
-  const isMountedRef = useRef(true);
   const activeIndexRef = useRef(0);
+  const targetIndexRef = useRef(0);
   const addedTimerRef = useRef(null);
+  const scrollSpringRef = useRef(null);
+  const wheelControllerRef = useRef(null);
   const desktopMetricsRef = useRef({
     centers: [],
     centeredTops: [],
     clientHeight: 0,
     maxScroll: 0,
-  });
-
-  // Spring scroll state for the desktop image column
-  const scrollStateRef = useRef({
-    currentY: 0,
-    targetY: 0,
-    velocity: 0,
-    targetIndex: 0,
-    rafId: null,
-    lastTime: 0,
-    running: false,
-  });
-
-  // Wheel gesture state to treat each discrete wheel click or trackpad swipe as one image step
-  const wheelStateRef = useRef({
-    accum: 0,
-    lastDir: 0,
-    lastEventTime: 0,
-    lastAbsDelta: 0,
-    lockedUntil: 0,
   });
 
   const resolvedPalette =
@@ -248,42 +210,7 @@ export default function ShopItem({
     [activeImages, item.title]
   );
 
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      lightboxRef.current?.destroy();
-      lightboxRef.current = null;
-      lightboxDataSourceRef.current = null;
-    };
-  }, [dataSource]);
-
-  const openLightbox = useCallback(
-    async (index) => {
-      if (
-        lightboxRef.current &&
-        lightboxDataSourceRef.current === dataSource
-      ) {
-        lightboxRef.current.loadAndOpen(index);
-        return;
-      }
-      const PhotoSwipeLightbox = await loadPhotoSwipeLightbox();
-      if (!isMountedRef.current) return;
-      if (lightboxRef.current) {
-        lightboxRef.current.destroy();
-      }
-      const lightbox = new PhotoSwipeLightbox({
-        dataSource,
-        pswpModule: () => import("photoswipe"),
-        bgOpacity: 0.92,
-      });
-      lightbox.init();
-      lightboxRef.current = lightbox;
-      lightboxDataSourceRef.current = dataSource;
-      lightbox.loadAndOpen(index);
-    },
-    [dataSource]
-  );
+  const openLightbox = usePhotoSwipeLightbox(dataSource);
 
   const measureDesktopGallery = useCallback(() => {
     const track = desktopTrackRef.current;
@@ -350,61 +277,35 @@ export default function ShopItem({
     [measureDesktopGallery]
   );
 
-  const startInertiaLoop = useCallback(() => {
-    const state = scrollStateRef.current;
-    if (state.running) return;
+  const syncActiveDesktopImageRef = useRef(syncActiveDesktopImage);
+  useEffect(() => {
+    syncActiveDesktopImageRef.current = syncActiveDesktopImage;
+  }, [syncActiveDesktopImage]);
 
-    const track = desktopTrackRef.current;
-    if (!track) return;
-
-    if (desktopMetricsRef.current.centers.length === 0) {
-      measureDesktopGallery();
+  const getScrollSpring = useCallback(() => {
+    if (!scrollSpringRef.current) {
+      scrollSpringRef.current = createSpring1D({
+        stiffness: SPRING_STIFFNESS,
+        damping: SPRING_DAMPING,
+        maxDt: 0.032,
+        minDt: 0.001,
+        posPrecision: 0.4,
+        velPrecision: 4,
+        initial: 0,
+        getBounds: () => ({
+          min: 0,
+          max: desktopMetricsRef.current.maxScroll,
+        }),
+        onUpdate: (y) => {
+          const track = desktopTrackRef.current;
+          if (!track) return;
+          track.scrollTop = y;
+          syncActiveDesktopImageRef.current(y);
+        },
+      });
     }
-
-    state.running = true;
-    state.lastTime = performance.now();
-
-    const step = (now) => {
-      const dt = Math.min(0.032, Math.max(0.001, (now - state.lastTime) / 1000));
-      state.lastTime = now;
-
-      const { maxScroll } = desktopMetricsRef.current;
-      state.targetY = Math.max(0, Math.min(maxScroll, state.targetY));
-
-      const displacement = state.targetY - state.currentY;
-      const accel =
-        displacement * SPRING_STIFFNESS - state.velocity * SPRING_DAMPING;
-      state.velocity += accel * dt;
-      state.currentY += state.velocity * dt;
-
-      if (state.currentY < 0) {
-        state.currentY = 0;
-        if (state.velocity < 0) state.velocity = 0;
-      } else if (state.currentY > maxScroll) {
-        state.currentY = maxScroll;
-        if (state.velocity > 0) state.velocity = 0;
-      }
-
-      if (
-        Math.abs(state.targetY - state.currentY) < 0.4 &&
-        Math.abs(state.velocity) < 4
-      ) {
-        state.currentY = state.targetY;
-        state.velocity = 0;
-        track.scrollTop = state.currentY;
-        syncActiveDesktopImage(state.currentY);
-        state.running = false;
-        state.rafId = null;
-        return;
-      }
-
-      track.scrollTop = state.currentY;
-      syncActiveDesktopImage(state.currentY);
-      state.rafId = requestAnimationFrame(step);
-    };
-
-    state.rafId = requestAnimationFrame(step);
-  }, [measureDesktopGallery, syncActiveDesktopImage]);
+    return scrollSpringRef.current;
+  }, []);
 
   const scrollToDesktopImage = useCallback(
     (index) => {
@@ -418,17 +319,15 @@ export default function ShopItem({
       }
 
       const centeredTop = metrics.centeredTops[index] ?? 0;
+      const spring = getScrollSpring();
 
-      const state = scrollStateRef.current;
-      if (!state.running) {
-        state.currentY = track.scrollTop;
-        state.velocity = 0;
+      if (!spring.isRunning()) {
+        spring.syncPosition(track.scrollTop);
       }
-      state.targetIndex = index;
-      state.targetY = Math.max(0, Math.min(metrics.maxScroll, centeredTop));
-      startInertiaLoop();
+      targetIndexRef.current = index;
+      spring.setTarget(Math.max(0, Math.min(metrics.maxScroll, centeredTop)));
     },
-    [measureDesktopGallery, startInertiaLoop]
+    [getScrollSpring, measureDesktopGallery]
   );
 
   // Per-click / per-swipe spring-animated image snapping on the desktop shirt column
@@ -449,103 +348,61 @@ export default function ShopItem({
       };
     }
 
-    const state = scrollStateRef.current;
-    state.currentY = track.scrollTop;
-    state.targetY = track.scrollTop;
-    state.velocity = 0;
+    const spring = getScrollSpring();
+    spring.setImmediate(track.scrollTop);
 
-    const handleWheel = (event) => {
-      if (event.ctrlKey) return;
-      event.preventDefault();
-
-      let delta = event.deltaY;
-      if (event.deltaMode === 1) {
-        delta *= 32;
-      } else if (event.deltaMode === 2) {
-        delta *= desktopMetricsRef.current.clientHeight || track.clientHeight;
-      }
-      if (delta === 0) return;
-
-      const now = performance.now();
-      const dir = delta > 0 ? 1 : -1;
-      const absDelta = Math.abs(delta);
-      const wheel = wheelStateRef.current;
-      const gap = now - wheel.lastEventTime;
-
-      // Immediately unlock when reversing direction
-      if (dir !== wheel.lastDir) {
-        wheel.accum = 0;
-        wheel.lockedUntil = 0;
-      }
-
-      // Allow rapid discrete mouse-wheel clicks while still absorbing trackpad inertia tails
-      const isFreshDiscreteClick =
-        absDelta >= 48 &&
-        gap >= 80 &&
-        (gap >= 140 || absDelta >= wheel.lastAbsDelta * 0.9);
-
-      wheel.lastEventTime = now;
-      wheel.lastDir = dir;
-      wheel.lastAbsDelta = absDelta;
-
-      if (now < wheel.lockedUntil && !isFreshDiscreteClick) {
-        return;
-      }
-
-      if (gap > 140) {
-        wheel.accum = 0;
-      }
-      wheel.accum += delta;
-
-      if (Math.abs(wheel.accum) < WHEEL_STEP_THRESHOLD) {
-        return;
-      }
-
-      wheel.accum = 0;
-      wheel.lockedUntil = now + WHEEL_LOCK_MS;
-
-      const baseIndex = state.running
-        ? state.targetIndex
-        : activeIndexRef.current;
-      const nextIndex = Math.max(
-        0,
-        Math.min(activeImages.length - 1, baseIndex + dir)
-      );
-      if (nextIndex !== baseIndex || !state.running) {
-        scrollToDesktopImage(nextIndex);
-      }
-    };
+    const wheelController = createWheelStepController({
+      threshold: WHEEL_STEP_THRESHOLD,
+      lockMs: WHEEL_LOCK_MS,
+      resetGapMs: 140,
+      allowBothAxes: false,
+      unlockOnReverse: true,
+      getPageSize: () =>
+        desktopMetricsRef.current.clientHeight || track.clientHeight,
+      onStep: (dir) => {
+        const baseIndex = spring.isRunning()
+          ? targetIndexRef.current
+          : activeIndexRef.current;
+        const nextIndex = Math.max(
+          0,
+          Math.min(activeImages.length - 1, baseIndex + dir)
+        );
+        if (nextIndex !== baseIndex || !spring.isRunning()) {
+          scrollToDesktopImage(nextIndex);
+        }
+      },
+    });
+    wheelControllerRef.current = wheelController;
 
     const handleNativeScroll = () => {
-      if (!state.running) {
+      if (!spring.isRunning()) {
         const scrollTop = track.scrollTop;
-        state.currentY = scrollTop;
-        state.targetY = scrollTop;
-        state.velocity = 0;
+        spring.setImmediate(scrollTop);
         syncActiveDesktopImage(scrollTop);
-        state.targetIndex = activeIndexRef.current;
+        targetIndexRef.current = activeIndexRef.current;
       }
     };
 
-    track.addEventListener("wheel", handleWheel, { passive: false });
+    track.addEventListener("wheel", wheelController.handleWheel, {
+      passive: false,
+    });
     track.addEventListener("scroll", handleNativeScroll, { passive: true });
 
     return () => {
       window.removeEventListener("resize", handleResize);
-      track.removeEventListener("wheel", handleWheel);
+      track.removeEventListener("wheel", wheelController.handleWheel);
       track.removeEventListener("scroll", handleNativeScroll);
-      if (state.rafId !== null) {
-        cancelAnimationFrame(state.rafId);
-        state.rafId = null;
+      if (wheelControllerRef.current === wheelController) {
+        wheelControllerRef.current = null;
       }
-      state.running = false;
-      state.velocity = 0;
+      spring.stop();
     };
   }, [
     mounted,
     isMobile,
     activeStyleId,
     activeImages.length,
+    getScrollSpring,
     measureDesktopGallery,
     scrollToDesktopImage,
     syncActiveDesktopImage,
@@ -555,6 +412,7 @@ export default function ShopItem({
     if (nextStyleId === activeStyleId) return;
     setSelectedStyleId(nextStyleId);
     activeIndexRef.current = 0;
+    targetIndexRef.current = 0;
     setActiveImageIndex(0);
     imageRefs.current = [];
     desktopMetricsRef.current = {
@@ -563,18 +421,8 @@ export default function ShopItem({
       clientHeight: 0,
       maxScroll: 0,
     };
-    const state = scrollStateRef.current;
-    if (state.rafId !== null) {
-      cancelAnimationFrame(state.rafId);
-      state.rafId = null;
-    }
-    state.running = false;
-    state.currentY = 0;
-    state.targetY = 0;
-    state.velocity = 0;
-    state.targetIndex = 0;
-    wheelStateRef.current.accum = 0;
-    wheelStateRef.current.lockedUntil = 0;
+    scrollSpringRef.current?.setImmediate(0);
+    wheelControllerRef.current?.reset();
     if (desktopTrackRef.current) {
       desktopTrackRef.current.scrollTop = 0;
     }
@@ -606,103 +454,42 @@ export default function ShopItem({
     }
   };
 
-  // Scale all text & spacing inside the info panel up or down to fill the box
-  // cleanly without clipping or scrolling on both mobile and desktop viewports.
-  useLayoutEffect(() => {
-    const panel = infoPanelRef.current;
-    const descSlot = descriptionSlotRef.current;
-    if (!panel || !descSlot) return;
+  const panelFitKey = useMemo(
+    () =>
+      [
+        activeTitle,
+        activePrice,
+        activeSizingInfo,
+        activeStyleId,
+        item.description,
+        item.descriptionLink?.href,
+        item.descriptionLink?.label,
+        typeof item.artCredit === "string"
+          ? item.artCredit
+          : JSON.stringify(item.artCredit || null),
+        styleOptions?.length || 0,
+        sizeOptions.length,
+      ].join("|"),
+    [
+      activeTitle,
+      activePrice,
+      activeSizingInfo,
+      activeStyleId,
+      item.description,
+      item.descriptionLink?.href,
+      item.descriptionLink?.label,
+      item.artCredit,
+      styleOptions,
+      sizeOptions.length,
+    ]
+  );
 
-    const fitPanel = () => {
-      if (panel.clientWidth <= 0 || panel.clientHeight <= 0) return;
-
-      const descContent = descriptionContentRef.current;
-      const nowrapEls = panel.querySelectorAll('[data-fit-nowrap="true"]');
-      const minDescPad = Math.max(8, Math.round(panel.clientHeight * 0.024));
-
-      const overflows = () => {
-        if (
-          panel.scrollHeight > panel.clientHeight + 1 ||
-          panel.scrollWidth > panel.clientWidth + 1
-        ) {
-          return true;
-        }
-        if (descContent) {
-          if (
-            descContent.offsetHeight > descSlot.clientHeight - minDescPad ||
-            descContent.scrollWidth > descSlot.clientWidth + 1
-          ) {
-            return true;
-          }
-        }
-        for (let i = 0; i < nowrapEls.length; i++) {
-          const el = nowrapEls[i];
-          if (el.scrollWidth > el.clientWidth + 1) {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      // Pass 1: maximize unified scale across every element in the panel
-      panel.style.setProperty("--desc-boost", "1");
-      let lo = 0.55;
-      let hi = 1.48;
-      for (let i = 0; i < 10; i++) {
-        const mid = (lo + hi) * 0.5;
-        panel.style.setProperty("--fit", mid.toFixed(4));
-        if (overflows()) {
-          hi = mid;
-        } else {
-          lo = mid;
-        }
-      }
-      panel.style.setProperty("--fit", lo.toFixed(4));
-
-      // Pass 2: if buttons/heading capped Pass 1 horizontally while vertical space
-      // still remains around the description, gently boost the description text
-      if (descContent && descContent.offsetHeight < descSlot.clientHeight - minDescPad - 6) {
-        let dLo = 1;
-        let dHi = 1.28;
-        for (let i = 0; i < 8; i++) {
-          const mid = (dLo + dHi) * 0.5;
-          panel.style.setProperty("--desc-boost", mid.toFixed(4));
-          if (overflows()) {
-            dHi = mid;
-          } else {
-            dLo = mid;
-          }
-        }
-        panel.style.setProperty("--desc-boost", dLo.toFixed(4));
-      }
-    };
-
-    fitPanel();
-
-    const ro = new ResizeObserver(fitPanel);
-    ro.observe(panel);
-
-    let cancelled = false;
-    document.fonts?.ready?.then(() => {
-      if (!cancelled) fitPanel();
-    });
-
-    return () => {
-      cancelled = true;
-      ro.disconnect();
-    };
-  }, [
-    activeTitle,
-    activePrice,
-    activeSizingInfo,
-    activeStyleId,
-    item.description,
-    item.descriptionLink?.href,
-    item.descriptionLink?.label,
-    item.artCredit,
-    styleOptions,
-    sizeOptions.length,
-  ]);
+  usePanelAutoFit({
+    panelRef: infoPanelRef,
+    descriptionSlotRef,
+    descriptionContentRef,
+    fitKey: panelFitKey,
+  });
 
   useEffect(() => {
     return () => {
@@ -805,7 +592,7 @@ export default function ShopItem({
                       alt={img.alt || item.title}
                       width={img.width || 768}
                       height={img.height || 768}
-                      loading={index === 0 ? "eager" : undefined}
+                      loading={mounted && index === 0 ? "eager" : "lazy"}
                       className={styles.mobileImage}
                     />
                   </button>
@@ -893,7 +680,7 @@ export default function ShopItem({
                       alt={img.alt || item.title}
                       width={img.width || 1536}
                       height={img.height || 1536}
-                      loading={index === 0 ? "eager" : undefined}
+                      loading={mounted && index === 0 ? "eager" : "lazy"}
                       className={styles.productImage}
                     />
                   </button>
@@ -932,6 +719,7 @@ export default function ShopItem({
           {mounted && (
             <ShopItemMonomo
               accentColor={resolvedPalette.accent || resolvedPalette.ascii}
+              paused={isCartOpen}
               onReady={handleMonomoReady}
             />
           )}

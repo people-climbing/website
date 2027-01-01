@@ -7,24 +7,22 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { getShopItemPalette } from "@/config/shop";
 import AsciiAura from "@/components/effects/AsciiAura";
 import { usePageLoadingLock } from "@/components/layout/PageTransition";
-import { useCart } from "@/components/shop/CartProvider";
+import { useCartOpen } from "@/components/shop/CartProvider";
+import ShopCardMedia from "@/components/shop/ShopCardMedia";
 import ShopCarouselMonomo from "@/components/shop/ShopCarouselMonomo";
 import ShopDesktopMonomo from "@/components/shop/ShopDesktopMonomo";
 import ShopSplitOrbit from "@/components/shop/ShopSplitOrbit";
 import SiteHeader from "@/components/layout/SiteHeader";
-import { useMediaQuery } from "@/hooks/useBrowserState";
+import { useIsMounted, useMediaQuery } from "@/hooks/useBrowserState";
 import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
 import styles from "@/app/shop/page.module.css";
 
 const SPLIT_BACKDROP_HOLD_COUNT = 40; // 8 x 5 full-viewport MoonBoard grid
-const emptySubscribe = () => () => {};
 
 function shuffleIndices(length) {
   const pool = Array.from({ length }, (_, i) => i);
@@ -59,66 +57,29 @@ function pickRandomHolds(count) {
   return result;
 }
 
-function ItemRing({ pathId, ringText }) {
-  return (
-    <div className={styles.cardRingOverlay} aria-hidden="true">
-      <svg className={styles.cardRingSvg} viewBox="0 0 240 240">
-        <defs>
-          <path
-            id={pathId}
-            d="M 120, 120 m -94, 0 a 94,94 0 1,1 188,0 a 94,94 0 1,1 -188,0"
-          />
-        </defs>
-        <circle cx="120" cy="120" r="114" className={styles.outerRing} />
-        <circle cx="120" cy="120" r="86" className={styles.innerRing} />
-        <text className={styles.ringText}>
-          <textPath href={`#${pathId}`} startOffset="25%" textAnchor="middle">
-            {ringText}
-          </textPath>
-        </text>
-      </svg>
+const SplitHoldCells = memo(function SplitHoldCells({ holdIndices }) {
+  return Array.from({ length: SPLIT_BACKDROP_HOLD_COUNT }, (_, idx) => (
+    <div key={`backdrop-hold-${idx}`} className={styles.splitHoldCell}>
+      <pre className={styles.splitHoldArt}>
+        {getClimbingHold(
+          holdIndices[idx % holdIndices.length] ?? idx % CLIMBING_HOLD_COUNT
+        )}
+      </pre>
     </div>
-  );
-}
+  ));
+});
 
-const ShopCardMedia = memo(function ShopCardMedia({
-  item,
-  holdAscii,
-  isHighlighted,
-  pathId,
-  eagerPrimary = false,
-  eagerHover = false,
+const SplitHoldBackdrop = memo(function SplitHoldBackdrop({
+  holdIndices,
+  color,
 }) {
   return (
-    <div className={styles.mediaBox}>
-      <pre
-        className={styles.itemHold}
-        style={isHighlighted ? { color: item.blobColor } : undefined}
-        aria-hidden="true"
-      >
-        {holdAscii}
-      </pre>
-
-      <div className={styles.imageFrame}>
-        <Image
-          src={item.primaryImg.shopSrc || item.primaryImg.src}
-          alt={item.primaryImg.alt || item.title}
-          width={item.primaryImg.width || 768}
-          height={item.primaryImg.height || 768}
-          loading={eagerPrimary ? "eager" : undefined}
-          className={styles.primaryImg}
-        />
-        <Image
-          src={item.hoverImg.shopSrc || item.hoverImg.src}
-          alt={item.hoverImg.alt || `${item.title} back view`}
-          width={item.hoverImg.width || 768}
-          height={item.hoverImg.height || 768}
-          loading={eagerHover ? "eager" : undefined}
-          className={styles.hoverImg}
-        />
-      </div>
-
-      <ItemRing pathId={pathId} ringText={item.ringText} />
+    <div
+      className={styles.splitHoldBackdrop}
+      style={color ? { color } : undefined}
+      aria-hidden="true"
+    >
+      <SplitHoldCells holdIndices={holdIndices} />
     </div>
   );
 });
@@ -162,13 +123,9 @@ export default function ShopGrid({ catalogItems = [] }) {
   );
   const [monomoReady, setMonomoReady] = useState(false);
 
-  const { isOpen: isCartOpen } = useCart();
+  const isCartOpen = useCartOpen();
   const isMobile = useMediaQuery("(max-width: 768px)");
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
+  const mounted = useIsMounted();
 
   const mobileFocusedIdRef = useRef(items[0]?.id || null);
   const carouselRef = useRef(null);
@@ -183,14 +140,7 @@ export default function ShopGrid({ catalogItems = [] }) {
     setMonomoReady(true);
   }, []);
 
-  // Safety fallback so the loading overlay never hangs if WebGL is unavailable
-  useEffect(() => {
-    if (monomoReady) return;
-    const fallback = window.setTimeout(() => setMonomoReady(true), 10000);
-    return () => window.clearTimeout(fallback);
-  }, [monomoReady]);
-
-  usePageLoadingLock(!monomoReady, "shop-monomo");
+  usePageLoadingLock(!monomoReady, "shop-monomo", 10000);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -318,29 +268,10 @@ export default function ShopGrid({ catalogItems = [] }) {
 
       {/* Full-viewport evenly-spaced MoonBoard ASCII hold grid behind the desktop view */}
       {isDesktop && (
-        <div
-          className={styles.splitHoldBackdrop}
-          style={
-            desktopFocusedItem
-              ? { color: desktopFocusedItem.blobColor }
-              : undefined
-          }
-          aria-hidden="true"
-        >
-          {Array.from({ length: SPLIT_BACKDROP_HOLD_COUNT }, (_, idx) => (
-            <div
-              key={`backdrop-hold-${idx}`}
-              className={styles.splitHoldCell}
-            >
-              <pre className={styles.splitHoldArt}>
-                {getClimbingHold(
-                  holdIndices[idx % holdIndices.length] ??
-                    idx % CLIMBING_HOLD_COUNT
-                )}
-              </pre>
-            </div>
-          ))}
-        </div>
+        <SplitHoldBackdrop
+          holdIndices={holdIndices}
+          color={desktopFocusedItem?.blobColor}
+        />
       )}
 
       <SiteHeader fixed={isDesktop} showCart />
@@ -432,8 +363,12 @@ export default function ShopGrid({ catalogItems = [] }) {
                       holdAscii={holdAscii}
                       isHighlighted={isFocused}
                       pathId={`mobile-ring-path-${item.id}`}
-                      eagerPrimary={idx === 0}
-                      eagerHover={idx === 0}
+                      primaryLoading={
+                        mounted && isMobile && idx === 0 ? "eager" : "lazy"
+                      }
+                      hoverLoading={
+                        mounted && isMobile && idx === 0 ? "eager" : "lazy"
+                      }
                     />
                   </Link>
                 </div>

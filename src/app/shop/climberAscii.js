@@ -62,11 +62,12 @@ function smin(a, b, k = 0.12) {
   return b * (1 - h) + a * h - k * h * (1 - h);
 }
 
-/**
- * Render a 3D-shaded resin climbing hold into an ASCII string, automatically
- * centering and uniformly scaling every hold to the exact same visual footprint.
- */
-function renderHoldAscii(rawFn, rawHoles = [[0, 0, 0.09]]) {
+const boundsCache = new WeakMap();
+
+function computeHoldBounds(rawFn) {
+  const cached = boundsCache.get(rawFn);
+  if (cached) return cached;
+
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -88,8 +89,23 @@ function renderHoldAscii(rawFn, rawHoles = [[0, 0, 0.09]]) {
   const bw = Math.max(0.1, maxX - minX);
   const bh = Math.max(0.1, maxY - minY);
   const scale = Math.min(1.62 / bw, 1.54 / bh);
+  const bounds = [cx, cy, scale, (maxX - cx) * scale, (maxY - cy) * scale];
+  boundsCache.set(rawFn, bounds);
+  return bounds;
+}
 
-  const fn = (x, y) => rawFn(x / scale + cx, y / scale + cy);
+/**
+ * Render a 3D-shaded resin climbing hold into an ASCII string, automatically
+ * centering and uniformly scaling every hold to the exact same visual footprint.
+ */
+function renderHoldAscii(rawFn, rawHoles = [[0, 0, 0.09]], precomputedBounds = null) {
+  const [cx, cy, scale, halfW, halfH] =
+    precomputedBounds || computeHoldBounds(rawFn);
+
+  const invScale = 1 / scale;
+  const padX = halfW + 0.08 * scale;
+  const padY = halfH + 0.08 * scale;
+  const fn = (x, y) => rawFn(x * invScale + cx, y * invScale + cy);
   const holes = rawHoles.map(([hx, hy, hr]) => [
     (hx - cx) * scale,
     (hy - cy) * scale,
@@ -99,9 +115,17 @@ function renderHoldAscii(rawFn, rawHoles = [[0, 0, 0.09]]) {
   const lines = [];
   for (let r = 0; r < HOLD_ROWS; r++) {
     const y = ((r / (HOLD_ROWS - 1)) * 2 - 1) * 0.9;
+    if (Math.abs(y) > padY) {
+      lines.push(" ".repeat(HOLD_COLS));
+      continue;
+    }
     let line = "";
     for (let c = 0; c < HOLD_COLS; c++) {
       const x = ((c / (HOLD_COLS - 1)) * 2 - 1) * 0.96;
+      if (Math.abs(x) > padX) {
+        line += " ";
+        continue;
+      }
       const h0 = fn(x, y);
       if (h0 <= 0) {
         line += " ";
@@ -434,6 +458,27 @@ const HOLD_DEFS = [
   ],
 ];
 
+// Precomputed [cx, cy, scale, halfW, halfH] bounding transforms for HOLD_DEFS
+// so initial lazy hold rendering skips the 44x44 brute-force SDF scan per hold.
+const HOLD_BOUNDS = [
+  [0.020000000000000684, 0.05000000000000071, 1.222222222222222, 0.8066666666666668, 0.77],
+  [0.020000000000000684, -0.0699999999999994, 1.3508771929824561, 0.7294736842105264, 0.77],
+  [-0.09999999999999942, 0.08000000000000068, 1.3499999999999999, 0.81, 0.648],
+  [-0.009999999999999343, 0.08000000000000071, 1.0799999999999998, 0.8100000000000002, 0.5831999999999999],
+  [-0.009999999999999343, 0.020000000000000684, 1.2857142857142856, 0.81, 0.6942857142857143],
+  [-0.009999999999999343, -0.0699999999999994, 1.2857142857142856, 0.81, 0.7328571428571429],
+  [-0.00999999999999937, -0.009999999999999343, 1.222222222222222, 0.40333333333333327, 0.77],
+  [0.08000000000000074, 0.05000000000000071, 1.3499999999999999, 0.81, 0.7695],
+  [-0.009999999999999343, 0.020000000000000684, 1.1666666666666665, 0.735, 0.77],
+  [0.020000000000000656, 0.020000000000000684, 1.2833333333333332, 0.6159999999999999, 0.77],
+  [0.020000000000000656, -0.00999999999999937, 1.6875000000000002, 0.81, 0.759375],
+  [-0.00999999999999937, -0.009999999999999343, 1.222222222222222, 0.4766666666666666, 0.77],
+  [0.05000000000000071, 0.050000000000000655, 1.0799999999999998, 0.8100000000000002, 0.48599999999999993],
+  [0.020000000000000684, 0.08000000000000071, 1.227272727272727, 0.81, 0.6627272727272726],
+  [-0.009999999999999343, 0.020000000000000684, 1.0694444444444442, 0.6095833333333333, 0.77],
+  [0.020000000000000684, -0.009999999999999343, 1.3508771929824561, 0.7294736842105264, 0.77],
+];
+
 export const CLIMBING_HOLD_COUNT = HOLD_DEFS.length;
 
 const holdCache = new Array(HOLD_DEFS.length);
@@ -443,7 +488,11 @@ export function getClimbingHold(idx) {
     ((idx % HOLD_DEFS.length) + HOLD_DEFS.length) % HOLD_DEFS.length;
   if (!holdCache[safeIdx]) {
     const [rawFn, rawHoles] = HOLD_DEFS[safeIdx];
-    holdCache[safeIdx] = renderHoldAscii(rawFn, rawHoles);
+    holdCache[safeIdx] = renderHoldAscii(
+      rawFn,
+      rawHoles,
+      HOLD_BOUNDS[safeIdx] || null
+    );
   }
   return holdCache[safeIdx];
 }

@@ -63,23 +63,6 @@ export const PLANET_SPOTS = [
     direction: normalizeDir([0, 0.12, -0.993]),
     colliderRadius: 0.48,
   },
-  // Test climbing landmarks (uncomment to preview on /):
-  // {
-  //   id: "moonboard",
-  //   kind: "moonboard",
-  //   title: "MOONBOARD",
-  //   accent: "#f7d52a",
-  //   direction: normalizeDir([0.62, 0.16, 0.77]),
-  //   colliderRadius: 0.78,
-  // },
-  // {
-  //   id: "redsea",
-  //   kind: "redsea",
-  //   title: "RED SEA",
-  //   accent: "#d95a3a",
-  //   direction: normalizeDir([-0.62, 0.16, 0.77]),
-  //   colliderRadius: 0.84,
-  // },
 ];
 
 const PROP_BASE_COLLIDER_RADIUS = {

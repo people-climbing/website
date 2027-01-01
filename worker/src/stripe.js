@@ -1,5 +1,6 @@
 const STRIPE_API_BASE = "https://api.stripe.com/v1";
 const METADATA_CHUNK_SIZE = 450;
+const TEXT_ENCODER = new TextEncoder();
 
 /**
  * Encode a nested JS object into Stripe's `application/x-www-form-urlencoded`
@@ -117,7 +118,7 @@ export async function createStripeCheckoutSession({
     body: body.toString(),
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = data?.error?.message || `Stripe HTTP ${res.status}`;
     throw new Error(message);
@@ -137,10 +138,9 @@ export function timingSafeEqual(a, b) {
 }
 
 export async function hmacSha256Hex(secret, message) {
-  const encoder = new TextEncoder();
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(secret),
+    TEXT_ENCODER.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -148,7 +148,7 @@ export async function hmacSha256Hex(secret, message) {
   const sigBuffer = await crypto.subtle.sign(
     "HMAC",
     cryptoKey,
-    encoder.encode(message)
+    TEXT_ENCODER.encode(message)
   );
   return Array.from(new Uint8Array(sigBuffer))
     .map((b) => b.toString(16).padStart(2, "0"))

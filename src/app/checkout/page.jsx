@@ -5,10 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { loadStripe } from "@stripe/stripe-js";
 
-import { formatMoney, useCart } from "@/components/shop/CartProvider";
+import { useCart } from "@/components/shop/CartProvider";
 import { usePageLoadingLock } from "@/components/layout/PageTransition";
 import SiteHeader from "@/components/layout/SiteHeader";
-import { formatCartItemVariant } from "@/lib/cartUtils";
+import { formatCartItemVariant, formatMoney } from "@/lib/cartUtils";
 import styles from "./page.module.css";
 
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY;
@@ -133,7 +133,7 @@ export default function CheckoutPage() {
 
   const isCheckoutLoading =
     !hydrated || (items.length > 0 && !sdkReady && !sessionError);
-  usePageLoadingLock(isCheckoutLoading, "checkout-stripe");
+  usePageLoadingLock(isCheckoutLoading, "checkout-stripe", 10000);
 
   useEffect(() => {
     if (!hydrated || !cartSignature) return;
@@ -218,12 +218,14 @@ export default function CheckoutPage() {
             );
           });
           expressEl.on("confirm", async (event) => {
+            if (cancelled) return;
             setSubmitError(null);
             setIsSubmitting(true);
             try {
               const result = await actions.confirm({
                 expressCheckoutConfirmEvent: event,
               });
+              if (cancelled) return;
               if (result.type === "error") {
                 setSubmitError(
                   result.error?.message || "Express checkout failed."
@@ -270,7 +272,11 @@ export default function CheckoutPage() {
   const handleEmailBlur = async () => {
     const trimmed = email.trim();
     if (!trimmed || !actionsRef.current) return;
-    await actionsRef.current.updateEmail(trimmed);
+    try {
+      await actionsRef.current.updateEmail(trimmed);
+    } catch {
+      // Non-fatal; email validation will be surfaced on form submit
+    }
   };
 
   const handleSubmit = async (event) => {

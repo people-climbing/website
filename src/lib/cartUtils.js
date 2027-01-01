@@ -1,4 +1,8 @@
-export const MAX_CART_QTY = 10;
+const MAX_CART_QTY = 10;
+
+export function formatMoney(amount) {
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+}
 
 export function buildCartItemKey(slug, size, style = null) {
   return style ? `${slug}::${style}::${size}` : `${slug}::${size}`;
@@ -13,13 +17,13 @@ export function parseUnitPrice(priceStr) {
 
 export function resolveMaxCartQty(maxQuantity, liveStockCount = null) {
   const stockCap =
-    typeof liveStockCount === "number" && liveStockCount > 0
+    typeof liveStockCount === "number" && liveStockCount >= 0
       ? liveStockCount
       : null;
   const itemCap =
-    typeof maxQuantity === "number" && maxQuantity > 0 ? maxQuantity : null;
+    typeof maxQuantity === "number" && maxQuantity >= 0 ? maxQuantity : null;
   const effective = stockCap ?? itemCap ?? MAX_CART_QTY;
-  return Math.max(1, Math.min(MAX_CART_QTY, effective));
+  return Math.max(0, Math.min(MAX_CART_QTY, effective));
 }
 
 export function formatCartItemVariant(item, separator = " · ") {

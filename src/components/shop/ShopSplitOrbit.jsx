@@ -8,8 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import Image from "next/image";
 import Link from "next/link";
+import ShopCardMedia from "@/components/shop/ShopCardMedia";
+import {
+  isInteractiveEventTarget,
+  useIsMounted,
+} from "@/hooks/useBrowserState";
+import { createSpring1D, createWheelStepController } from "@/lib/wheelStep";
 import styles from "@/app/shop/page.module.css";
 
 const CAMERA_DIST = 2.6;
@@ -104,18 +109,12 @@ export default function ShopSplitOrbit({
     items.findIndex((item) => item.id === focusedId)
   );
 
+  const mounted = useIsMounted();
   const stageRef = useRef(null);
   const cardRefs = useRef([]);
+  const initialIndexRef = useRef(initialIndex);
+  const springRef = useRef(null);
   const [stageSize, setStageSize] = useState({ width: 820, height: 860 });
-
-  // Continuous spring state kept in refs for 60/120fps DOM transform updates
-  const orbitRef = useRef({
-    pos: initialIndex,
-    vel: 0,
-    target: initialIndex,
-    rafId: null,
-    lastTime: 0,
-  });
 
   const metrics = useMemo(
     () => computeOrbitMetrics(stageSize.width, stageSize.height),
@@ -153,82 +152,57 @@ export default function ShopSplitOrbit({
     [itemCount]
   );
 
-  const startOrbitAnimation = useCallback(() => {
-    const state = orbitRef.current;
-    if (state.rafId !== null) return;
+  const applyTransformsRef = useRef(applyTransforms);
 
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReducedMotion) {
-      state.pos = state.target;
-      state.vel = 0;
-      applyTransforms(state.pos);
-      return;
+  const getSpring = useCallback(() => {
+    if (!springRef.current) {
+      springRef.current = createSpring1D({
+        stiffness: SPRING_STIFFNESS,
+        damping: SPRING_DAMPING,
+        maxDt: 0.05,
+        posPrecision: 0.0008,
+        velPrecision: 0.0008,
+        initial: initialIndexRef.current,
+        onUpdate: (pos) => applyTransformsRef.current(pos),
+      });
     }
-
-    state.lastTime = performance.now();
-
-    const tick = (now) => {
-      const dt = Math.min((now - state.lastTime) / 1000, 0.05);
-      state.lastTime = now;
-
-      const displacement = state.target - state.pos;
-      const accel =
-        displacement * SPRING_STIFFNESS - state.vel * SPRING_DAMPING;
-      state.vel += accel * dt;
-      state.pos += state.vel * dt;
-
-      if (Math.abs(displacement) < 0.0008 && Math.abs(state.vel) < 0.0008) {
-        state.pos = state.target;
-        state.vel = 0;
-        applyTransforms(state.pos);
-        state.rafId = null;
-        return;
-      }
-
-      applyTransforms(state.pos);
-      state.rafId = requestAnimationFrame(tick);
-    };
-
-    state.rafId = requestAnimationFrame(tick);
-  }, [applyTransforms]);
+    return springRef.current;
+  }, []);
 
   const stepOrbit = useCallback(
     (delta) => {
       if (itemCount <= 1 || delta === 0) return;
-      const state = orbitRef.current;
-      state.target += delta;
-      const nextIdx = mod(state.target, itemCount);
+      const spring = getSpring();
+      spring.advanceTarget(delta);
+      const nextIdx = mod(spring.getTarget(), itemCount);
       const nextItem = items[nextIdx];
       if (nextItem) {
         onFocusChange(nextItem.id);
       }
-      startOrbitAnimation();
     },
-    [itemCount, items, onFocusChange, startOrbitAnimation]
+    [getSpring, itemCount, items, onFocusChange]
   );
 
   const orbitToIndex = useCallback(
     (targetIdx) => {
       if (itemCount <= 1) return;
-      const state = orbitRef.current;
-      const currentIdx = mod(state.target, itemCount);
+      const spring = getSpring();
+      const currentIdx = mod(spring.getTarget(), itemCount);
       let diff = targetIdx - currentIdx;
       if (diff > itemCount / 2) diff -= itemCount;
       if (diff < -itemCount / 2) diff += itemCount;
       if (diff === 0) return;
       stepOrbit(diff);
     },
-    [itemCount, stepOrbit]
+    [getSpring, itemCount, stepOrbit]
   );
 
-  // Keep latest metrics in ref and immediately reposition shirts before paint
+  // Keep latest metrics & transform callback in refs and reposition before paint
   useLayoutEffect(() => {
+    applyTransformsRef.current = applyTransforms;
     metricsRef.current = metrics;
-    applyTransforms(orbitRef.current.pos);
-  }, [metrics, applyTransforms]);
+    applyTransforms(getSpring().getPosition());
+  }, [metrics, applyTransforms, getSpring]);
 
   // Measure orbital stage dimensions responsively
   useEffect(() => {
@@ -255,12 +229,8 @@ export default function ShopSplitOrbit({
 
   // Cancel any in-flight animation frame on unmount
   useEffect(() => {
-    const state = orbitRef.current;
     return () => {
-      if (state.rafId !== null) {
-        cancelAnimationFrame(state.rafId);
-        state.rafId = null;
-      }
+      springRef.current?.stop();
     };
   }, []);
 
@@ -269,56 +239,17 @@ export default function ShopSplitOrbit({
     const targetEl = wheelContainerRef?.current || stageRef.current;
     if (!targetEl || itemCount <= 1) return;
 
-    let wheelAccum = 0;
-    let lastWheelTime = 0;
-    let lastAbsDelta = 0;
-    let gestureLocked = false;
-    let lockUntil = 0;
-
-    const handleWheel = (e) => {
-      if (e.ctrlKey) return; // preserve browser pinch-zoom
-      const primaryDelta =
-        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (primaryDelta === 0) return;
-
-      e.preventDefault();
-
-      const now = performance.now();
-      const absDelta = Math.abs(primaryDelta);
-      const timeSinceLast = now - lastWheelTime;
-
-      if (timeSinceLast > 160) {
-        wheelAccum = 0;
-      }
-
-      if (gestureLocked) {
-        const isFreshSwipe =
-          timeSinceLast > 140 || absDelta > lastAbsDelta * 1.4 + 5;
-        const isDiscreteNotch = now >= lockUntil && absDelta >= 60;
-        if (now >= lockUntil && (isFreshSwipe || isDiscreteNotch)) {
-          gestureLocked = false;
-          wheelAccum = 0;
-        }
-      }
-
-      lastWheelTime = now;
-      lastAbsDelta = absDelta;
-
-      if (gestureLocked) return;
-
-      wheelAccum += primaryDelta;
-      if (Math.abs(wheelAccum) >= 34) {
-        const dir = wheelAccum > 0 ? 1 : -1;
-        wheelAccum = 0;
-        gestureLocked = true;
-        lockUntil = now + 260;
-        stepOrbit(dir);
-      }
-    };
+    const wheelController = createWheelStepController({
+      threshold: 34,
+      lockMs: 260,
+      resetGapMs: 160,
+      allowBothAxes: true,
+      unlockOnReverse: true,
+      onStep: stepOrbit,
+    });
 
     const handleKeyDown = (e) => {
-      const tag = e.target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (isInteractiveEventTarget(e.target, false)) return;
       if (e.key === "ArrowDown" || e.key === "ArrowRight") {
         e.preventDefault();
         stepOrbit(1);
@@ -328,10 +259,12 @@ export default function ShopSplitOrbit({
       }
     };
 
-    targetEl.addEventListener("wheel", handleWheel, { passive: false });
+    targetEl.addEventListener("wheel", wheelController.handleWheel, {
+      passive: false,
+    });
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      targetEl.removeEventListener("wheel", handleWheel);
+      targetEl.removeEventListener("wheel", wheelController.handleWheel);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [itemCount, stepOrbit, wheelContainerRef]);
@@ -410,66 +343,15 @@ export default function ShopSplitOrbit({
                 orbitToIndex(idx);
               }}
             >
-              <div className={styles.mediaBox}>
-                <pre
-                  className={styles.itemHold}
-                  style={isFocused ? { color: item.blobColor } : undefined}
-                  aria-hidden="true"
-                >
-                  {holdAscii}
-                </pre>
-
-                <div className={styles.imageFrame}>
-                  <Image
-                    src={item.primaryImg.shopSrc || item.primaryImg.src}
-                    alt={item.primaryImg.alt || item.title}
-                    width={item.primaryImg.width || 768}
-                    height={item.primaryImg.height || 768}
-                    loading="eager"
-                    className={`${styles.primaryImg} ${styles.splitOrbitImg}`}
-                  />
-                  <Image
-                    src={item.hoverImg.shopSrc || item.hoverImg.src}
-                    alt={item.hoverImg.alt || `${item.title} back view`}
-                    width={item.hoverImg.width || 768}
-                    height={item.hoverImg.height || 768}
-                    loading="eager"
-                    className={`${styles.hoverImg} ${styles.splitOrbitImg}`}
-                  />
-                </div>
-
-                <div className={styles.cardRingOverlay} aria-hidden="true">
-                  <svg className={styles.cardRingSvg} viewBox="0 0 240 240">
-                    <defs>
-                      <path
-                        id={`orbit-ring-path-${item.id}`}
-                        d="M 120, 120 m -94, 0 a 94,94 0 1,1 188,0 a 94,94 0 1,1 -188,0"
-                      />
-                    </defs>
-                    <circle
-                      cx="120"
-                      cy="120"
-                      r="114"
-                      className={styles.outerRing}
-                    />
-                    <circle
-                      cx="120"
-                      cy="120"
-                      r="86"
-                      className={styles.innerRing}
-                    />
-                    <text className={styles.ringText}>
-                      <textPath
-                        href={`#orbit-ring-path-${item.id}`}
-                        startOffset="25%"
-                        textAnchor="middle"
-                      >
-                        {item.ringText}
-                      </textPath>
-                    </text>
-                  </svg>
-                </div>
-              </div>
+              <ShopCardMedia
+                item={item}
+                holdAscii={holdAscii}
+                isHighlighted={isFocused}
+                pathId={`orbit-ring-path-${item.id}`}
+                imageClassName={styles.splitOrbitImg}
+                primaryLoading={mounted ? "eager" : "lazy"}
+                hoverLoading={mounted ? "eager" : "lazy"}
+              />
             </Link>
           </div>
         );

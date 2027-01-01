@@ -10,10 +10,3 @@
   filter: none;
   text-shadow: none;
 }
-
-.canvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-  pointer-events: none;
-}

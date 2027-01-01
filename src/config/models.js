@@ -56,14 +56,6 @@ const models = [
     text: "mic check",
     hash: "ozjNi3y2E8A",
   },
-  // {
-  //   name: "fujifilm",
-  //   relativeScale: 200,
-  //   relativeOffsetY: 50,
-  //   relativeRotationY: Math.PI / 2,
-  //   text: "mic check",
-  //   hash: "ozjNi3y2E8A",
-  // },
   {
     name: "monomo",
     path: "/models/monomo/monomo.glb",

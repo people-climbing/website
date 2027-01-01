@@ -74,11 +74,12 @@ function parseAllowedOrigins(env) {
     .filter(Boolean);
 }
 
-function getCorsHeaders(request, env) {
+function getCorsHeaders(request, allowedOrigins) {
   const origin = request.headers.get("Origin");
-  const allowed = parseAllowedOrigins(env);
   const allowOrigin =
-    origin && allowed.includes(origin) ? origin : allowed[0] || "https://pplclimb.ing";
+    origin && allowedOrigins.includes(origin)
+      ? origin
+      : allowedOrigins[0] || "https://pplclimb.ing";
 
   return {
     "Access-Control-Allow-Origin": allowOrigin,
@@ -100,16 +101,16 @@ function jsonResponse(data, status, extraHeaders = {}) {
   });
 }
 
-function resolveSafeOrigin(candidateUrl, env) {
-  const allowed = parseAllowedOrigins(env);
-  const fallback = (env.SITE_ORIGIN || allowed[0] || "https://pplclimb.ing").replace(
-    /\/+$/,
-    ""
-  );
+function resolveSafeOrigin(candidateUrl, env, allowedOrigins) {
+  const fallback = (
+    env.SITE_ORIGIN ||
+    allowedOrigins[0] ||
+    "https://pplclimb.ing"
+  ).replace(/\/+$/, "");
   if (!candidateUrl) return fallback;
   try {
     const parsed = new URL(candidateUrl);
-    if (allowed.includes(parsed.origin)) {
+    if (allowedOrigins.includes(parsed.origin)) {
       return parsed.origin;
     }
   } catch {
@@ -118,12 +119,11 @@ function resolveSafeOrigin(candidateUrl, env) {
   return fallback;
 }
 
-function resolveSafeCancelUrl(candidateUrl, fallbackOrigin, env) {
-  const allowed = parseAllowedOrigins(env);
+function resolveSafeCancelUrl(candidateUrl, fallbackOrigin, allowedOrigins) {
   if (candidateUrl) {
     try {
       const parsed = new URL(candidateUrl);
-      if (allowed.includes(parsed.origin)) {
+      if (allowedOrigins.includes(parsed.origin)) {
         return parsed.toString();
       }
     } catch {
@@ -133,12 +133,11 @@ function resolveSafeCancelUrl(candidateUrl, fallbackOrigin, env) {
   return `${fallbackOrigin}/shop`;
 }
 
-function resolveSafeImageUrl(candidateUrl, env) {
+function resolveSafeImageUrl(candidateUrl, allowedOrigins) {
   if (!candidateUrl || typeof candidateUrl !== "string") return null;
-  const allowed = parseAllowedOrigins(env);
   try {
     const parsed = new URL(candidateUrl.trim());
-    if (parsed.protocol === "https:" && allowed.includes(parsed.origin)) {
+    if (parsed.protocol === "https:" && allowedOrigins.includes(parsed.origin)) {
       return parsed.toString();
     }
   } catch {
@@ -154,7 +153,12 @@ function buildSelfFulfilledSku(item) {
   return style ? `${slug}::${style}::${size}` : `${slug}::${size}`;
 }
 
-async function handleCreateCheckoutSession(request, env, corsHeaders) {
+async function handleCreateCheckoutSession(
+  request,
+  env,
+  corsHeaders,
+  allowedOrigins
+) {
   if (!env.STRIPE_SECRET_KEY) {
     return jsonResponse(
       { error: "Stripe checkout is not configured on the server." },
@@ -222,7 +226,7 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
         vid,
         Math.min(MAX_QTY_PER_ITEM, (printfulQtyByVariant.get(vid) || 0) + quantity)
       );
-      const safeImage = resolveSafeImageUrl(item.image, env);
+      const safeImage = resolveSafeImageUrl(item.image, allowedOrigins);
       if (safeImage) {
         clientImageByKey.set(`pf:${vid}`, safeImage);
       }
@@ -239,60 +243,71 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
   const manifest = [];
   const siteOrigin = resolveSafeOrigin(
     body?.origin || request.headers.get("Origin"),
-    env
+    env,
+    allowedOrigins
   );
 
+  if (printfulQtyByVariant.size > 0 && !env.PRINTFUL_API_KEY) {
+    return jsonResponse(
+      { error: "Printful fulfillment is not configured on the server." },
+      500,
+      corsHeaders
+    );
+  }
+
+  // Verify Printful variants and live D1 stock in parallel
+  const printfulEntries = Array.from(printfulQtyByVariant.entries());
+  const [printfulResults, stockMap] = await Promise.all([
+    printfulEntries.length > 0
+      ? Promise.all(
+          printfulEntries.map(([variantId, quantity]) =>
+            fetchPrintfulSyncVariant(env, variantId).then(
+              (variant) => ({ ok: true, variantId, quantity, variant }),
+              (err) => ({ ok: false, err })
+            )
+          )
+        )
+      : Promise.resolve([]),
+    selfFulfilledQtyBySku.size > 0 ? getAllStock(env.DB) : Promise.resolve(null),
+  ]);
+
   // 1. Verify Printful items server-side
-  if (printfulQtyByVariant.size > 0) {
-    if (!env.PRINTFUL_API_KEY) {
+  for (const result of printfulResults) {
+    if (!result.ok) {
       return jsonResponse(
-        { error: "Printful fulfillment is not configured on the server." },
-        500,
+        { error: result.err?.message || "Unable to verify item availability." },
+        400,
         corsHeaders
       );
     }
 
-    for (const [variantId, quantity] of printfulQtyByVariant.entries()) {
-      let variant;
-      try {
-        variant = await fetchPrintfulSyncVariant(env, variantId);
-      } catch (err) {
-        return jsonResponse(
-          { error: err?.message || "Unable to verify item availability." },
-          400,
-          corsHeaders
-        );
-      }
+    const { variantId, quantity, variant } = result;
+    const displayName = variant.size
+      ? `${variant.name} (${variant.size})`
+      : variant.name;
+    const imageUrl = variant.image || clientImageByKey.get(`pf:${variantId}`);
 
-      const displayName = variant.size
-        ? `${variant.name} (${variant.size})`
-        : variant.name;
-      const imageUrl = variant.image || clientImageByKey.get(`pf:${variantId}`);
-
-      lineItems.push({
-        quantity,
-        price_data: {
-          currency: variant.currency || "usd",
-          unit_amount: variant.unitAmountCents,
-          product_data: {
-            name: displayName,
-            ...(imageUrl ? { images: [imageUrl] } : {}),
-          },
+    lineItems.push({
+      quantity,
+      price_data: {
+        currency: variant.currency || "usd",
+        unit_amount: variant.unitAmountCents,
+        product_data: {
+          name: displayName,
+          ...(imageUrl ? { images: [imageUrl] } : {}),
         },
-      });
+      },
+    });
 
-      manifest.push({
-        t: "pf",
-        v: variant.syncVariantId,
-        q: quantity,
-      });
-    }
+    manifest.push({
+      t: "pf",
+      v: variant.syncVariantId,
+      q: quantity,
+    });
   }
 
   // 2. Verify self-fulfilled items & live D1 stock
   if (selfFulfilledQtyBySku.size > 0) {
-    const stockMap = await getAllStock(env.DB);
-
     for (const [sku, quantity] of selfFulfilledQtyBySku.entries()) {
       const catalogItem = getSelfFulfilledItem(sku);
       if (!catalogItem) {
@@ -343,7 +358,11 @@ async function handleCreateCheckoutSession(request, env, corsHeaders) {
     }
   }
 
-  const cancelUrl = resolveSafeCancelUrl(body?.cancelUrl, siteOrigin, env);
+  const cancelUrl = resolveSafeCancelUrl(
+    body?.cancelUrl,
+    siteOrigin,
+    allowedOrigins
+  );
   const successUrl = `${siteOrigin}/thanks?session_id={CHECKOUT_SESSION_ID}`;
   const uiMode = body?.uiMode === "elements" ? "elements" : "hosted";
 
@@ -655,7 +674,8 @@ async function handlePrintfulWebhook(request, env) {
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const corsHeaders = getCorsHeaders(request, env);
+    const allowedOrigins = parseAllowedOrigins(env);
+    const corsHeaders = getCorsHeaders(request, allowedOrigins);
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders });
@@ -671,7 +691,12 @@ const worker = {
     }
 
     if (request.method === "POST" && url.pathname === "/create-checkout-session") {
-      return handleCreateCheckoutSession(request, env, corsHeaders);
+      return handleCreateCheckoutSession(
+        request,
+        env,
+        corsHeaders,
+        allowedOrigins
+      );
     }
 
     if (request.method === "POST" && url.pathname === "/webhooks/stripe") {

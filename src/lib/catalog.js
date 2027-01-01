@@ -43,15 +43,15 @@ export async function getCatalogItemContext(slug) {
   if (index === -1) return null;
 
   const count = allItems.length;
-  const prev = allItems[(index - 1 + count) % count];
-  const next = allItems[(index + 1) % count];
+  const prev = count > 1 ? allItems[(index - 1 + count) % count] : null;
+  const next = count > 1 ? allItems[(index + 1) % count] : null;
 
   return {
     item: allItems[index],
     index,
     totalItems: count,
     palette: getShopItemPalette(allItems[index], index),
-    prevItem: { slug: prev.slug, title: prev.title },
-    nextItem: { slug: next.slug, title: next.title },
+    prevItem: prev ? { slug: prev.slug, title: prev.title } : null,
+    nextItem: next ? { slug: next.slug, title: next.title } : null,
   };
 }

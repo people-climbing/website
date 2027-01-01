@@ -49,7 +49,7 @@ function sanitizeTrackingUrl(rawUrl) {
 /**
  * Lightweight Resend email sender (no-op if RESEND_API_KEY isn't configured yet).
  */
-async function sendEmail(env, { to, subject, text, html }) {
+async function sendEmail(env, { to, subject, text }) {
   if (!env.RESEND_API_KEY || !to) {
     console.info(`[worker] Skipping email ("${subject}") — RESEND_API_KEY or recipient not set.`);
     return false;
@@ -68,7 +68,6 @@ async function sendEmail(env, { to, subject, text, html }) {
       to: Array.isArray(to) ? to : [to],
       subject: cleanSubject,
       text,
-      ...(html ? { html } : {}),
     }),
   });
 

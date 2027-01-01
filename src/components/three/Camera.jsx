@@ -1,12 +1,15 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import * as THREE from "three";
 
-export default function Camera({
+const DEFAULT_BASE_POSITION = [0, 12, 12];
+const DEFAULT_LOOK_AT = [0, 0, 0];
+
+function Camera({
   responsivePortrait = false,
-  basePosition = [0, 12, 12],
-  lookAt = [0, 0, 0],
+  basePosition = DEFAULT_BASE_POSITION,
+  lookAt = DEFAULT_LOOK_AT,
   fov = 50,
   portraitFov = 56,
   targetHalfWidth = 7.2,
@@ -39,6 +42,11 @@ export default function Camera({
   const baseY = ly + (by - ly) * distanceScale;
   const baseZ = lz + (bz - lz) * distanceScale;
 
+  const position = useMemo(
+    () => [baseX, baseY, baseZ],
+    [baseX, baseY, baseZ]
+  );
+
   useEffect(() => {
     const cam = cameraRef.current;
     if (!cam) return;
@@ -53,10 +61,11 @@ export default function Camera({
     <PerspectiveCamera
       ref={cameraRef}
       makeDefault
-      position={[baseX, baseY, baseZ]}
+      position={position}
       fov={effectiveFov}
-      far={5000}
-      onUpdate={(self) => self.lookAt(lx, ly, lz)}
+      far={120}
     />
   );
 }
+
+export default memo(Camera);

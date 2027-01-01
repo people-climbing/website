@@ -335,6 +335,44 @@ function formatBlankInfo(firstVariant, template, override) {
     : `${method} on ${article} ${blankName}`;
 }
 
+function writeFileAtomic(filePath, content) {
+  let tmpPath = null;
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    tmpPath = `${filePath}.${process.pid}.${Math.random()
+      .toString(36)
+      .slice(2)}.tmp`;
+    fs.writeFileSync(tmpPath, content);
+    fs.renameSync(tmpPath, filePath);
+    tmpPath = null;
+  } catch (err) {
+    if (tmpPath && fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+    throw err;
+  }
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  const worker = async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await mapper(items[idx], idx);
+    }
+  };
+
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+
 function readCacheMeta() {
   try {
     if (!fs.existsSync(CACHE_META_PATH)) return {};
@@ -346,8 +384,7 @@ function readCacheMeta() {
 
 function writeCacheMeta(meta) {
   try {
-    fs.mkdirSync(MOCKUP_PUBLIC_DIR, { recursive: true });
-    fs.writeFileSync(CACHE_META_PATH, JSON.stringify(meta, null, 2));
+    writeFileAtomic(CACHE_META_PATH, JSON.stringify(meta, null, 2));
   } catch {
     // Non-fatal; mockups themselves are still written
   }
@@ -672,8 +709,7 @@ async function generateAndCacheTemplateMockupsBatch({
             MOCKUP_PUBLIC_DIR,
             `${job.cacheKey}-${placement}.png`
           );
-          fs.mkdirSync(path.dirname(outPath), { recursive: true });
-          fs.writeFileSync(outPath, buf);
+          writeFileAtomic(outPath, buf);
           saved.add(placement);
         }
 
@@ -819,8 +855,7 @@ async function generateAndCacheV1Mockup({
       const imgRes = await fetch(targetUrl);
       if (!imgRes.ok) return false;
       const buf = Buffer.from(await imgRes.arrayBuffer());
-      fs.mkdirSync(path.dirname(outPath), { recursive: true });
-      fs.writeFileSync(outPath, buf);
+      writeFileAtomic(outPath, buf);
       return true;
     }
 
@@ -964,7 +999,6 @@ async function getSharp() {
  * `.png` intact for OpenGraph/social previews).
  */
 async function ensureWebpSibling(pngPath, webpPath) {
-  let tmpPath = null;
   try {
     if (fs.existsSync(webpPath)) {
       const pngStat = fs.statSync(pngPath);
@@ -975,21 +1009,10 @@ async function ensureWebpSibling(pngPath, webpPath) {
     }
     const sharp = await getSharp();
     if (!sharp) return false;
-    tmpPath = `${webpPath}.${process.pid}.${Math.random()
-      .toString(36)
-      .slice(2)}.tmp`;
-    await sharp(pngPath).webp({ quality: 84, effort: 4 }).toFile(tmpPath);
-    fs.renameSync(tmpPath, webpPath);
-    tmpPath = null;
+    const webpBuf = await sharp(pngPath).webp({ quality: 84, effort: 4 }).toBuffer();
+    writeFileAtomic(webpPath, webpBuf);
     return fs.existsSync(webpPath);
   } catch {
-    if (tmpPath && fs.existsSync(tmpPath)) {
-      try {
-        fs.unlinkSync(tmpPath);
-      } catch {
-        // Ignore cleanup failure
-      }
-    }
     return fs.existsSync(webpPath);
   }
 }
@@ -1018,26 +1041,13 @@ function writeBuildCatalogCache(items) {
   if (process.env.NODE_ENV !== "production" || !Array.isArray(items) || items.length === 0) {
     return;
   }
-  let tmpPath = null;
   try {
-    fs.mkdirSync(path.dirname(BUILD_CATALOG_CACHE_PATH), { recursive: true });
-    tmpPath = `${BUILD_CATALOG_CACHE_PATH}.${process.pid}.${Math.random()
-      .toString(36)
-      .slice(2)}.tmp`;
-    fs.writeFileSync(
-      tmpPath,
+    writeFileAtomic(
+      BUILD_CATALOG_CACHE_PATH,
       JSON.stringify({ cachedAt: Date.now(), items })
     );
-    fs.renameSync(tmpPath, BUILD_CATALOG_CACHE_PATH);
-    tmpPath = null;
   } catch {
-    if (tmpPath && fs.existsSync(tmpPath)) {
-      try {
-        fs.unlinkSync(tmpPath);
-      } catch {
-        // Ignore cleanup failure
-      }
-    }
+    // Ignore build catalog cache write failures
   }
 }
 
@@ -1172,18 +1182,16 @@ async function fetchPrintfulShopItems(token) {
     const listJson = await listRes.json();
     const products = (listJson?.result || []).filter((p) => !p.is_ignored);
 
-    const details = await Promise.all(
-      products.map(async (product) => {
-        const res = await printfulFetch(
-          `${PRINTFUL_API_BASE}/store/products/${product.id}`,
-          { headers },
-          { bucket: "general", label: `GET /store/products/${product.id}` }
-        );
-        if (!res?.ok) return null;
-        const json = await res.json();
-        return json?.result || null;
-      })
-    );
+    const details = await mapWithConcurrency(products, 4, async (product) => {
+      const res = await printfulFetch(
+        `${PRINTFUL_API_BASE}/store/products/${product.id}`,
+        { headers },
+        { bucket: "general", label: `GET /store/products/${product.id}` }
+      );
+      if (!res?.ok) return null;
+      const json = await res.json();
+      return json?.result || null;
+    });
 
     const cacheMeta = readCacheMeta();
     const initialMetaSnapshot = JSON.stringify(cacheMeta);
@@ -1401,18 +1409,18 @@ async function fetchPrintfulShopItems(token) {
       const hasMultipleStyles = allStyles.length > 1;
 
       items.push({
+        description: primary.fallbackDescription,
+        ...itemOverride,
+        // Ensure grouped/primary style fields take precedence over merged override
         slug: group.slug,
         title: group.title,
         detailTitle: primary.style.title,
         price: primary.style.price,
         available: allStyles.some((s) => s.available !== false),
-        description: primary.fallbackDescription,
         sizingInfo: primary.style.sizingInfo,
         images: primary.style.images,
         sizes: primary.style.sizes,
         printfulVariants: primary.style.printfulVariants,
-        ...itemOverride,
-        // Ensure grouped/primary style fields take precedence over merged override
         ...(hasMultipleStyles ? { styles: allStyles } : {}),
       });
     }

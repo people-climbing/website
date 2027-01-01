@@ -11,7 +11,7 @@ import Link from "next/link";
 import { Canvas } from "@react-three/fiber";
 
 import SiteHeader from "@/components/layout/SiteHeader";
-import { useCart } from "@/components/shop/CartProvider";
+import { useCartOpen } from "@/components/shop/CartProvider";
 import {
   usePageLoadingLock,
   usePageTransition,
@@ -24,6 +24,7 @@ import {
 } from "@/config/planet";
 import {
   MOBILE_MEDIA_QUERY,
+  isInteractiveEventTarget,
   useDocumentHidden,
   useMediaQuery,
 } from "@/hooks/useBrowserState";
@@ -36,13 +37,22 @@ const DIRECTION_CURSORS = Array.from({ length: DIRECTION_SECTORS }, (_, idx) => 
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16, auto`;
 });
 
+const CONTACT_MAILTO_HREF = buildMailtoHref(PLANET_SPOTS.find((s) => s.email));
+const CANVAS_DPR = [1, 1.5];
+const CANVAS_PERF = { min: 0.5 };
+const CANVAS_GL = {
+  alpha: true,
+  antialias: false,
+  powerPreference: "high-performance",
+};
+
 function openMailtoInNewWindow(href) {
   if (!href || typeof window === "undefined") return;
   window.open(href, "_blank", "noopener,noreferrer,width=720,height=640");
 }
 
 export default function HomePlanetPage() {
-  const { isOpen: isCartOpen } = useCart();
+  const isCartOpen = useCartOpen();
   const { navigate } = usePageTransition();
 
   const [activeSpot, setActiveSpot] = useState(null);
@@ -132,13 +142,7 @@ export default function HomePlanetPage() {
     applyStageCursor();
   }, [isMobile, applyStageCursor]);
 
-  useEffect(() => {
-    if (planetReady) return;
-    const fallback = window.setTimeout(() => setPlanetReady(true), 10000);
-    return () => window.clearTimeout(fallback);
-  }, [planetReady]);
-
-  usePageLoadingLock(!planetReady, "home-planet");
+  usePageLoadingLock(!planetReady, "home-planet", 10000);
 
   const handlePlanetReady = useCallback(() => {
     setPlanetReady(true);
@@ -214,12 +218,7 @@ export default function HomePlanetPage() {
 
     const handleKeyDown = (e) => {
       if (isCartOpen) return;
-      if (
-        e.target instanceof HTMLElement &&
-        (e.target.tagName === "INPUT" ||
-          e.target.tagName === "TEXTAREA" ||
-          e.target.isContentEditable)
-      ) {
+      if (isInteractiveEventTarget(e.target, false)) {
         return;
       }
 
@@ -235,7 +234,7 @@ export default function HomePlanetPage() {
       }
 
       if ((e.key === "Enter" || e.key === " ") && activeSpotRef.current) {
-        if (e.target instanceof HTMLElement && e.target.closest("a, button")) {
+        if (isInteractiveEventTarget(e.target, true)) {
           return;
         }
         e.preventDefault();
@@ -265,25 +264,30 @@ export default function HomePlanetPage() {
       if (isCartOpen) return;
       if (e.pointerType === "mouse") return;
 
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer cannot be captured
+      }
+
       const now = performance.now();
       const inp = inputRef.current;
       inp.mouseActive = false;
       inp.flickVx = 0;
       inp.flickVz = 0;
 
-      touchGestureRef.current = {
-        active: true,
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        lastTime: now,
-        startTime: now,
-        velX: 0,
-        velY: 0,
-        isDragging: false,
-      };
+      const g = touchGestureRef.current;
+      g.active = true;
+      g.pointerId = e.pointerId;
+      g.startX = e.clientX;
+      g.startY = e.clientY;
+      g.lastX = e.clientX;
+      g.lastY = e.clientY;
+      g.lastTime = now;
+      g.startTime = now;
+      g.velX = 0;
+      g.velY = 0;
+      g.isDragging = false;
     },
     [isCartOpen]
   );
@@ -431,6 +435,10 @@ export default function HomePlanetPage() {
     e.stopPropagation();
   }, []);
 
+  const activeMailtoHref = activeSpot?.email
+    ? buildMailtoHref(activeSpot)
+    : null;
+
   return (
     <main className={styles.main}>
       <div
@@ -448,7 +456,7 @@ export default function HomePlanetPage() {
           <Link href="/videos">videos</Link>
           <Link href="/shop">shop</Link>
           <a
-            href={buildMailtoHref(PLANET_SPOTS.find((s) => s.email))}
+            href={CONTACT_MAILTO_HREF}
             target="_blank"
             rel="noopener noreferrer"
             data-no-transition="true"
@@ -471,14 +479,10 @@ export default function HomePlanetPage() {
       >
         <Canvas
           shadows
-          dpr={isMobile ? [1, 2] : [1, 1.5]}
+          dpr={CANVAS_DPR}
           frameloop={isTabHidden || isCartOpen ? "demand" : "always"}
-          performance={{ min: 0.5 }}
-          gl={{
-            alpha: true,
-            antialias: false,
-            powerPreference: "high-performance",
-          }}
+          performance={CANVAS_PERF}
+          gl={CANVAS_GL}
         >
           <Suspense fallback={null}>
             <HomePlanetScene
@@ -517,9 +521,9 @@ export default function HomePlanetPage() {
             >
               {activeSpot.title}
             </Link>
-          ) : activeSpot.email ? (
+          ) : activeMailtoHref ? (
             <a
-              href={buildMailtoHref(activeSpot)}
+              href={activeMailtoHref}
               target="_blank"
               rel="noopener noreferrer"
               data-no-transition="true"
@@ -532,7 +536,7 @@ export default function HomePlanetPage() {
                 e.preventDefault();
                 e.stopPropagation();
                 clearMovementInputs();
-                openMailtoInNewWindow(buildMailtoHref(activeSpot));
+                openMailtoInNewWindow(activeMailtoHref);
               }}
             >
               {activeSpot.title}

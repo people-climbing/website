@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Effect, BlendFunction } from "postprocessing";
 
 const PS2_CRT_FRAGMENT_SHADER = /* glsl */ `
@@ -74,14 +74,23 @@ class Ps2CrtEffectImpl extends Effect {
  * NTSC composite RGB bleed, horizontal smear, and 4x4 Bayer ordered dithering.
  * Pairs with GlobalCrtOverlay (full-screen scanlines, aperture grille, RF grain & vignette).
  */
-export default function Ps2CrtEffect() {
+function Ps2CrtEffect() {
   const [effect] = useState(() => new Ps2CrtEffectImpl());
+  const activeEffectRef = useRef(null);
 
   useEffect(() => {
+    activeEffectRef.current = effect;
     return () => {
-      effect.dispose();
+      activeEffectRef.current = null;
+      queueMicrotask(() => {
+        if (activeEffectRef.current !== effect) {
+          effect.dispose();
+        }
+      });
     };
   }, [effect]);
 
   return <primitive object={effect} dispose={null} />;
 }
+
+export default memo(Ps2CrtEffect);
