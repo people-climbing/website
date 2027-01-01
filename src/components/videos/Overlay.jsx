@@ -23,8 +23,8 @@ export default function Overlay({ hash, isMobile = false, onClose }) {
 
   const embedSrc = hash
     ? isMobile
-      ? `https://www.youtube.com/embed/${hash}?autoplay=1&cc_load_policy=0&playsinline=0&rel=0`
-      : `https://www.youtube.com/embed/${hash}?autoplay=1&cc_load_policy=0&rel=0`
+      ? `https://www.youtube-nocookie.com/embed/${hash}?autoplay=1&cc_load_policy=0&playsinline=0&rel=0`
+      : `https://www.youtube-nocookie.com/embed/${hash}?autoplay=1&cc_load_policy=0&rel=0`
     : null;
 
   return (
@@ -39,7 +39,7 @@ export default function Overlay({ hash, isMobile = false, onClose }) {
             src={embedSrc}
             title="ppl"
             referrerPolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allow="autoplay; picture-in-picture"
             allowFullScreen
           />
         </div>

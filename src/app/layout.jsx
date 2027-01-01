@@ -9,13 +9,14 @@ const michroma = Michroma({
   weight: "400",
   subsets: ["latin"],
   display: "swap",
-  preload: true,
+  preload: false,
 });
 
 const emotionEngine = localFont({
   src: "./emotion-engine.ttf",
   variable: "--font-emotion-engine",
-  preload: true,
+  display: "swap",
+  preload: false,
 });
 
 const SITE_URL = "https://pplclimb.ing";
