@@ -319,11 +319,9 @@ async function buildShirtAtlas(frontSrc, backSrc, fallbackHex) {
 }
 
 function DesktopTryOnMonomoModel({
-  lookTarget,
+  pointerTargetRef,
   tryOnItem,
-  isSelfHovered,
   isCartOpen,
-  showcaseToken,
   dragStateRef,
   onReady,
 }) {
@@ -393,7 +391,6 @@ function DesktopTryOnMonomoModel({
           if (mat.name === "mat_shirt") {
             if (!shirtMat) {
               shirtMat = mat.clone();
-              shirtMat.roughness = 0.78;
             }
             return shirtMat;
           }
@@ -610,7 +607,10 @@ function DesktopTryOnMonomoModel({
       return;
     }
 
+    // Swap Monomo's 3D shirt texture (and contrast shorts for light tees) & launch BackShowcase
+    // on subsequent shirt changes (skip spinning immediately on initial page load).
     const key = tryOnItem.slug;
+    const hadPreviousShirt = state.lastTriedSlug !== null;
     const isNewShirt = state.lastTriedSlug !== key;
     state.lastTriedSlug = key;
 
@@ -620,7 +620,7 @@ function DesktopTryOnMonomoModel({
       shirtMat.color.set("#ffffff");
       shirtMat.needsUpdate = true;
       applyShortsContrast(cached.isLight);
-      if (isNewShirt) {
+      if (isNewShirt && hadPreviousShirt) {
         triggerBackShowcase();
       }
       return;
@@ -641,7 +641,7 @@ function DesktopTryOnMonomoModel({
         state.shirtMat.color.set("#ffffff");
         state.shirtMat.needsUpdate = true;
         applyShortsContrast(atlas.isLight);
-        if (isNewShirt) {
+        if (isNewShirt && hadPreviousShirt) {
           triggerBackShowcase();
         }
       }
@@ -651,15 +651,6 @@ function DesktopTryOnMonomoModel({
       cancelled = true;
     };
   }, [tryOnItem, triggerBackShowcase]);
-
-  // Trigger back-showcase on click
-  useEffect(() => {
-    const state = animRef.current;
-    if (showcaseToken > state.lastShowcaseToken) {
-      state.lastShowcaseToken = showcaseToken;
-      triggerBackShowcase();
-    }
-  }, [showcaseToken, triggerBackShowcase]);
 
   // If the cart opens while mid-showcase, smoothly spin back to front so Monomo looks up at the cart
   useEffect(() => {
@@ -805,25 +796,20 @@ function DesktopTryOnMonomoModel({
       anim.mixer.update(dt);
     }
 
-    // 2. Smoothly turn head & torso toward hovered shirt or open cart drawer
-    // (faded out during BackShowcase or when manually rotated to face backward)
+    // 2. Smoothly turn head & torso to follow the cursor (or look up at the cart drawer when open),
+    // faded cleanly during BackShowcase or when manually rotated to face backward.
     const isShowcasing = anim.showcasePhase !== "idle";
     const frontFacing = Math.max(0, Math.cos(anim.spinAngle));
     let targetYaw = 0;
     let targetPitch = 0;
-    if (
-      lookTarget &&
-      (isCartOpen || !isSelfHovered) &&
-      !isShowcasing &&
-      !drag?.isDragging
-    ) {
-      targetYaw = THREE.MathUtils.clamp(lookTarget.dx * 0.44, -0.74, 0.74);
-      const maxUpPitch = isCartOpen ? 0.56 : 0.46;
-      targetPitch = THREE.MathUtils.clamp(
-        -lookTarget.dy * (isCartOpen ? 0.42 : 0.36),
-        -0.4,
-        maxUpPitch
-      );
+    if (!isShowcasing && !drag?.isDragging) {
+      if (isCartOpen) {
+        targetYaw = 0.58;
+        targetPitch = 0.54;
+      } else if (pointerTargetRef?.current) {
+        targetYaw = pointerTargetRef.current.yaw;
+        targetPitch = pointerTargetRef.current.pitch;
+      }
     }
 
     const lookDamp = 1 - Math.exp(-8.5 * dt);
@@ -912,25 +898,22 @@ function DesktopTryOnMonomoModel({
 }
 
 /**
- * Desktop /shop interactive Monomo standing in an empty grid cell:
- * - Smoothly turns his head & torso to look directly at whichever shirt is hovered.
+ * Desktop /shop interactive Monomo standing beside the orbiting shirts:
+ * - Follows the user's cursor with his head & upper torso (and looks up at the cart when open).
  * - Live-swaps his 3D shirt mesh with isolated chest/back prints and solid sleeves.
- * - Spins 180° on shirt change and on click to show off the back design (arms up,
- *   right foot kicked out, head glancing back over his shoulder) before spinning back.
+ * - Spins 180° on shirt change to show off the back design, and supports click-and-drag 360° rotation.
  */
 export default function ShopDesktopMonomo({
-  lookTarget = null,
   tryOnItem = null,
   accentColor = "#9cc8ff",
   isCartOpen = false,
-  interactiveRotate = false,
   paused = false,
   onReady,
 }) {
   const isTabHidden = useDocumentHidden();
-  const [isSelfHovered, setIsSelfHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [showcaseToken, setShowcaseToken] = useState(0);
+  const hostRef = useRef(null);
+  const pointerTargetRef = useRef({ yaw: 0, pitch: 0 });
 
   const dragStateRef = useRef({
     isDragging: false,
@@ -943,46 +926,77 @@ export default function ShopDesktopMonomo({
     resetToken: 0,
   });
 
-  const handleClick = useCallback(() => {
-    if (interactiveRotate) return;
-    setShowcaseToken((n) => n + 1);
-  }, [interactiveRotate]);
+  useEffect(() => {
+    const handleWindowPointerMove = (event) => {
+      const el = hostRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
 
-  const handlePointerDown = useCallback(
-    (event) => {
-      if (!interactiveRotate || event.button !== 0) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      const drag = dragStateRef.current;
-      drag.isDragging = true;
-      drag.pointerId = event.pointerId;
-      drag.lastX = event.clientX;
-      drag.lastTime = performance.now();
-      drag.liveVelocity = 0;
-      drag.releaseVelocity = 0;
-      setIsDragging(true);
-    },
-    [interactiveRotate]
-  );
+      // Monomo's head sits centered horizontally and ~36% down from top of stage
+      const headX = rect.left + rect.width * 0.5;
+      const headY = rect.top + rect.height * 0.36;
+      const dx = event.clientX - headX;
+      const dy = event.clientY - headY;
 
-  const handlePointerMove = useCallback(
-    (event) => {
-      const drag = dragStateRef.current;
-      if (!interactiveRotate || !drag.isDragging || drag.pointerId !== event.pointerId) {
-        return;
-      }
-      const now = performance.now();
-      const dx = event.clientX - drag.lastX;
-      const dt = Math.max(0.008, (now - drag.lastTime) / 1000);
-      drag.lastX = event.clientX;
-      drag.lastTime = now;
+      const normX = THREE.MathUtils.clamp(dx / 460, -1, 1);
+      const normY = THREE.MathUtils.clamp(dy / 340, -1, 1);
 
-      const deltaAngle = dx * DRAG_RADIANS_PER_PX;
-      drag.cumAngle += deltaAngle;
-      const instVel = THREE.MathUtils.clamp(deltaAngle / dt, -14, 14);
-      drag.liveVelocity = drag.liveVelocity * 0.45 + instVel * 0.55;
-    },
-    [interactiveRotate]
-  );
+      pointerTargetRef.current.yaw = normX * 0.72;
+      pointerTargetRef.current.pitch = -normY * 0.44;
+    };
+
+    const handlePointerLeave = () => {
+      pointerTargetRef.current.yaw = 0;
+      pointerTargetRef.current.pitch = 0;
+    };
+
+    window.addEventListener("pointermove", handleWindowPointerMove, {
+      passive: true,
+    });
+    document.documentElement.addEventListener(
+      "pointerleave",
+      handlePointerLeave
+    );
+
+    return () => {
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      document.documentElement.removeEventListener(
+        "pointerleave",
+        handlePointerLeave
+      );
+    };
+  }, []);
+
+  const handlePointerDown = useCallback((event) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const drag = dragStateRef.current;
+    drag.isDragging = true;
+    drag.pointerId = event.pointerId;
+    drag.lastX = event.clientX;
+    drag.lastTime = performance.now();
+    drag.liveVelocity = 0;
+    drag.releaseVelocity = 0;
+    setIsDragging(true);
+  }, []);
+
+  const handlePointerMove = useCallback((event) => {
+    const drag = dragStateRef.current;
+    if (!drag.isDragging || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const now = performance.now();
+    const dx = event.clientX - drag.lastX;
+    const dt = Math.max(0.008, (now - drag.lastTime) / 1000);
+    drag.lastX = event.clientX;
+    drag.lastTime = now;
+
+    const deltaAngle = dx * DRAG_RADIANS_PER_PX;
+    drag.cumAngle += deltaAngle;
+    const instVel = THREE.MathUtils.clamp(deltaAngle / dt, -14, 14);
+    drag.liveVelocity = drag.liveVelocity * 0.45 + instVel * 0.55;
+  }, []);
 
   const endDrag = useCallback((event) => {
     const drag = dragStateRef.current;
@@ -998,102 +1012,74 @@ export default function ShopDesktopMonomo({
   }, []);
 
   const handleDoubleClick = useCallback(() => {
-    if (!interactiveRotate) return;
     dragStateRef.current.resetToken += 1;
-  }, [interactiveRotate]);
+  }, []);
 
   const shouldAnimate = !isTabHidden && !paused;
   const stageClassName = [
     styles.stage,
-    interactiveRotate ? styles.stageDraggable : "",
+    styles.stageDraggable,
     isDragging ? styles.stageDragging : "",
   ]
     .filter(Boolean)
     .join(" ");
 
-  const label = interactiveRotate
-    ? tryOnItem
-      ? `Monomo wearing ${tryOnItem.title} — drag to rotate`
-      : "Monomo — drag to rotate"
-    : tryOnItem
-      ? `Monomo wearing ${tryOnItem.title} — click to see back`
-      : "Monomo — click to show off";
-
-  const content = (
-    <Canvas
-      className={styles.canvas}
-      dpr={CANVAS_DPR}
-      frameloop={shouldAnimate ? "always" : "demand"}
-      gl={CANVAS_GL}
-      camera={CAMERA_CONFIG}
-    >
-      <Suspense fallback={null}>
-        <ambientLight intensity={0.54} />
-        <hemisphereLight args={HEMI_ARGS} />
-        <directionalLight
-          position={KEY_LIGHT_POS}
-          intensity={1.9}
-          color="#fff7e6"
-        />
-        <directionalLight
-          position={FRONT_FILL_POS}
-          intensity={0.42}
-          color="#ffffff"
-        />
-        <directionalLight
-          position={RIM_LIGHT_POS}
-          intensity={0.95}
-          color={accentColor}
-        />
-        <DesktopTryOnMonomoModel
-          lookTarget={lookTarget}
-          tryOnItem={tryOnItem}
-          isSelfHovered={isSelfHovered}
-          isCartOpen={isCartOpen}
-          showcaseToken={showcaseToken}
-          dragStateRef={interactiveRotate ? dragStateRef : null}
-          onReady={onReady}
-        />
-      </Suspense>
-    </Canvas>
-  );
-
-  if (interactiveRotate) {
-    return (
-      <div
-        role="img"
-        className={stageClassName}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onDoubleClick={handleDoubleClick}
-        onMouseEnter={() => setIsSelfHovered(true)}
-        onMouseLeave={() => setIsSelfHovered(false)}
-        aria-label={label}
-        title={tryOnItem ? `wearing ${tryOnItem.title} — drag to rotate` : "drag to rotate"}
-      >
-        {content}
-      </div>
-    );
-  }
+  const label = tryOnItem
+    ? `Monomo wearing ${tryOnItem.title} — drag to rotate`
+    : "Monomo — drag to rotate";
 
   return (
-    <button
-      type="button"
+    <div
+      ref={hostRef}
+      role="img"
       className={stageClassName}
-      onClick={handleClick}
-      onMouseEnter={() => setIsSelfHovered(true)}
-      onMouseLeave={() => setIsSelfHovered(false)}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onDoubleClick={handleDoubleClick}
       aria-label={label}
       title={
         tryOnItem
-          ? `wearing ${tryOnItem.title} — click to see back`
-          : "click to spin"
+          ? `wearing ${tryOnItem.title} — drag to rotate`
+          : "drag to rotate"
       }
     >
-      {content}
-    </button>
+      <Canvas
+        className={styles.canvas}
+        dpr={CANVAS_DPR}
+        frameloop={shouldAnimate ? "always" : "demand"}
+        gl={CANVAS_GL}
+        camera={CAMERA_CONFIG}
+      >
+        <Suspense fallback={null}>
+          <ambientLight intensity={0.54} />
+          <hemisphereLight args={HEMI_ARGS} />
+          <directionalLight
+            position={KEY_LIGHT_POS}
+            intensity={1.9}
+            color="#fff7e6"
+          />
+          <directionalLight
+            position={FRONT_FILL_POS}
+            intensity={0.42}
+            color="#ffffff"
+          />
+          <directionalLight
+            position={RIM_LIGHT_POS}
+            intensity={0.95}
+            color={accentColor}
+          />
+          <DesktopTryOnMonomoModel
+            pointerTargetRef={pointerTargetRef}
+            tryOnItem={tryOnItem}
+            isCartOpen={isCartOpen}
+            dragStateRef={dragStateRef}
+            onReady={onReady}
+          />
+        </Suspense>
+      </Canvas>
+    </div>
   );
 }
 
