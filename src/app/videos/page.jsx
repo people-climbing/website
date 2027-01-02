@@ -15,7 +15,7 @@ import modelsConfig from "@/config/models";
 import Camera from "@/components/three/Camera";
 import Model from "@/components/videos/Model";
 import Overlay from "@/components/videos/Overlay";
-import useSelectSfx from "@/components/videos/useSelectSfx";
+import useSelectSfx from "@/hooks/useSelectSfx";
 import Ps2CrtEffect from "@/components/effects/Ps2CrtEffect";
 import { usePageLoadingLock } from "@/components/layout/PageTransition";
 import SiteHeader from "@/components/layout/SiteHeader";

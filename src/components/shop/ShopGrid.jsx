@@ -19,6 +19,7 @@ import ShopDesktopMonomo from "@/components/shop/ShopDesktopMonomo";
 import ShopSplitOrbit from "@/components/shop/ShopSplitOrbit";
 import SiteHeader from "@/components/layout/SiteHeader";
 import { useIsMounted, useMediaQuery } from "@/hooks/useBrowserState";
+import useSelectSfx from "@/hooks/useSelectSfx";
 import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
 import styles from "@/app/shop/page.module.css";
 
@@ -237,6 +238,8 @@ export default function ShopGrid({ catalogItems = [] }) {
   const activeEffectId = isMobile ? mobileFocusedId : desktopFocusedId;
   const activeItem =
     items.find((item) => item.id === activeEffectId) || items[0] || null;
+
+  useSelectSfx(activeEffectId, isCartOpen || !monomoReady);
 
   return (
     <div className={`${styles.page} ${isDesktop ? styles.pageSplit : ""}`}>

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 const SELECT_SFX_URL = "/sounds/select.wav";
 // -10.5 dB attenuation brings the -11.55 LUFS (-9.20 LUFS attack peak, 3.7 kHz tonal spike)
-// hover chime down to ~-22 LUFS / -14.75 dBFS peak so it sits cleanly alongside YouTube audio.
+// hover chime down to ~-22 LUFS / -14.75 dBFS peak so it sits cleanly alongside page audio.
 const SELECT_SFX_GAIN = 0.3;
 
 function resumeSfxContext(sfx) {
@@ -23,10 +23,10 @@ function resumeSfxContext(sfx) {
 
 /**
  * Preloads & decodes the PS2 select chime via Web Audio API and plays it once
- * whenever `selected` changes while `muted` is false.
+ * whenever `selected` changes to a different non-null value while `muted` is false.
  */
 export default function useSelectSfx(selected, muted = false) {
-  const prevSelectedRef = useRef(null);
+  const prevSelectedRef = useRef(selected);
   const sfxRef = useRef({
     ctx: null,
     gain: null,
