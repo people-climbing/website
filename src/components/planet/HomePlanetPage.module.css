@@ -42,7 +42,7 @@
   text-shadow: none;
 }
 
-/* Active spot glowing label */
+/* Active spot glowing label anchor */
 .spotAnchor {
   position: fixed;
   left: 50%;
@@ -54,72 +54,8 @@
   pointer-events: none;
 }
 
-.spotLabel {
-  pointer-events: auto;
-  display: inline-block;
-  padding: 8px 16px;
-  background: transparent;
-  border: none;
-  font-family: var(--font-emotion-engine), sans-serif;
-  font-size: clamp(26px, 3.6vw, 54px);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  text-align: center;
-  text-decoration: none;
-  white-space: nowrap;
-  color: #ffffff;
-  cursor: pointer;
-  filter: blur(var(--text-blur));
-  -webkit-filter: blur(var(--text-blur));
-  text-shadow:
-    0 2px 10px rgba(0, 0, 0, 0.85),
-    -0.75px 0 0 rgba(255, 72, 96, 0.35),
-    0.75px 0 0 rgba(72, 184, 255, 0.35),
-    0 0 12px rgba(255, 255, 255, 0.95),
-    0 0 26px color-mix(in srgb, var(--spot-accent, #ffffff) 85%, #ffffff),
-    0 0 46px color-mix(in srgb, var(--spot-accent, #ffffff) 55%, transparent);
-  animation: spotPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
-  transition:
-    transform 0.16s ease,
-    text-shadow 0.16s ease;
-}
-
-.spotLabel:hover,
-.spotLabel:focus-visible {
-  transform: scale(1.06);
-  text-shadow:
-    0 2px 12px rgba(0, 0, 0, 0.9),
-    -0.85px 0 0 rgba(255, 72, 96, 0.42),
-    0.85px 0 0 rgba(72, 184, 255, 0.42),
-    0 0 16px rgba(255, 255, 255, 1),
-    0 0 34px color-mix(in srgb, var(--spot-accent, #ffffff) 95%, #ffffff),
-    0 0 60px color-mix(in srgb, var(--spot-accent, #ffffff) 72%, transparent);
-}
-
-.spotLabel:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: 6px;
-}
-
-@keyframes spotPopIn {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (max-width: 850px), (pointer: coarse) {
   .spotAnchor {
     top: 50%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spotLabel {
-    animation: none;
   }
 }

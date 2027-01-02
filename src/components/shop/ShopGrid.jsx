@@ -18,6 +18,7 @@ import ShopCarouselMonomo from "@/components/shop/ShopCarouselMonomo";
 import ShopDesktopMonomo from "@/components/shop/ShopDesktopMonomo";
 import ShopSplitOrbit from "@/components/shop/ShopSplitOrbit";
 import SiteHeader from "@/components/layout/SiteHeader";
+import spotStyles from "@/components/layout/SpotLabel.module.css";
 import { useIsMounted, useMediaQuery } from "@/hooks/useBrowserState";
 import useSelectSfx from "@/hooks/useSelectSfx";
 import { CLIMBING_HOLD_COUNT, getClimbingHold } from "@/app/shop/climberAscii";
@@ -102,7 +103,6 @@ export default function ShopGrid({ catalogItems = [] }) {
           hoverColor: palette.wash,
           blobColor: palette.ascii,
           accentColor: palette.accent,
-          ringText: item.title.toUpperCase(),
           primaryImg,
           hoverImg,
         };
@@ -233,6 +233,9 @@ export default function ShopGrid({ catalogItems = [] }) {
   const isDesktop = !isMobile;
   const desktopFocusedItem = desktopFocusedId
     ? items.find((item) => item.id === desktopFocusedId) || items[0] || null
+    : items[0] || null;
+  const mobileFocusedItem = mobileFocusedId
+    ? items.find((item) => item.id === mobileFocusedId) || items[0] || null
     : items[0] || null;
 
   const activeEffectId = isMobile ? mobileFocusedId : desktopFocusedId;
@@ -365,7 +368,6 @@ export default function ShopGrid({ catalogItems = [] }) {
                       item={item}
                       holdAscii={holdAscii}
                       isHighlighted={isFocused}
-                      pathId={`mobile-ring-path-${item.id}`}
                       primaryLoading={
                         mounted && isMobile && idx === 0 ? "eager" : "lazy"
                       }
@@ -391,6 +393,18 @@ export default function ShopGrid({ catalogItems = [] }) {
               )}
             </div>
           </div>
+
+          {mobileFocusedItem && (
+            <div className={styles.mobileSpotAnchor} aria-live="polite">
+              <span
+                key={mobileFocusedItem.id}
+                className={`${spotStyles.spotLabel} ${spotStyles.spotLabelWrap} ${spotStyles.spotLabelPassive} ${styles.shopSpotLabel}`}
+                style={{ "--spot-accent": mobileFocusedItem.accentColor }}
+              >
+                {mobileFocusedItem.title}
+              </span>
+            </div>
+          )}
         </section>
       )}
     </div>

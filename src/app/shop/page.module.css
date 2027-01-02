@@ -29,7 +29,8 @@
 .splitHoldBackdrop,
 .mediaBox,
 .imageFrame,
-.cardRingOverlay,
+.splitSpotAnchor,
+.mobileSpotAnchor,
 .mobileCarouselWrap,
 .mobileCarousel,
 .mobileBookend,
@@ -95,81 +96,38 @@
   mix-blend-mode: screen;
 }
 
-.cardRingOverlay {
+.splitSpotAnchor {
   position: absolute;
-  inset: 0;
-  z-index: 2;
+  left: 50%;
+  top: calc(60% + var(--shop-cell, 480px) * 0.21);
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100% - 24px);
   display: flex;
-  align-items: center;
   justify-content: center;
   pointer-events: none;
-  opacity: 0;
-  transform: scale(0.45);
-  transition: opacity 0.22s ease, transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.mobileCard[data-focused="true"] .cardRingOverlay {
-  opacity: 1;
-  transform: scale(1.16);
+.mobileSpotAnchor {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + min(56vw, 34dvh, 230px) * 0.235);
+  transform: translate(-50%, -50%);
+  z-index: 45;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.splitOrbitCard[data-focused="true"] .cardRingOverlay {
-  opacity: 1;
-  transform: scale(1.08);
-}
-
-.cardRingSvg {
-  width: 96%;
-  height: 96%;
-  overflow: visible;
-  animation: spinRing 15s linear infinite;
-  animation-play-state: paused;
-  transform-origin: center;
-  will-change: transform;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9));
-  -webkit-filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9));
-}
-
-.mobileCard[data-focused="true"] .cardRingSvg,
-.splitOrbitCard[data-focused="true"] .cardRingSvg {
-  animation-play-state: running;
-}
-
-.outerRing {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.88);
-  stroke-width: 0.85;
-  stroke-dasharray: 4 4;
-}
-
-.innerRing {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 0.75;
-}
-
-.ringText {
-  fill: #ffffff;
-  paint-order: stroke;
-  stroke: rgba(0, 0, 0, 0.55);
-  stroke-width: 2px;
-  stroke-linejoin: round;
-  font-family: var(--font-emotion-engine), sans-serif;
-  font-size: 15.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  filter: blur(0.45px);
-  -webkit-filter: blur(0.45px);
-}
-
-@keyframes spinRing {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.shopSpotLabel {
+  --spot-font-size: clamp(18px, 2.2vw, 38px);
+  max-width: 100%;
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    text-shadow 0.2s ease;
 }
 
 .mediaBox {
@@ -343,8 +301,26 @@
   transform: scale(1.06);
 }
 
-.splitOrbitCard[data-focused="true"]:hover .splitOrbitImg {
+.splitOrbitPane:has(
+    .splitOrbitCard[data-focused="true"]:hover,
+    .splitOrbitCard[data-focused="true"]:focus-visible,
+    .shopSpotLabel:hover,
+    .shopSpotLabel:focus-visible
+  )
+  .splitOrbitCard[data-focused="true"]
+  .splitOrbitImg {
   transform: scale(1.03);
+}
+
+.splitOrbitPane:has(
+    .splitOrbitCard[data-focused="true"]:hover,
+    .splitOrbitCard[data-focused="true"]:focus-visible,
+    .shopSpotLabel:hover,
+    .shopSpotLabel:focus-visible
+  )
+  .shopSpotLabel {
+  transform: scale(1.06);
+  text-shadow: var(--spot-shadow-hover);
 }
 
 .splitOrbitCard:focus-visible {
@@ -453,9 +429,8 @@
     animation: none;
   }
 
-  .ringText {
-    filter: none;
-    -webkit-filter: none;
+  .shopSpotLabel {
+    --spot-font-size: clamp(18px, 4.8vw, 28px);
   }
 
   .mobileCarouselWrap {

@@ -10,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import ShopCardMedia from "@/components/shop/ShopCardMedia";
+import spotStyles from "@/components/layout/SpotLabel.module.css";
 import {
   isInteractiveEventTarget,
   useIsMounted,
@@ -347,7 +348,6 @@ export default function ShopSplitOrbit({
                 item={item}
                 holdAscii={holdAscii}
                 isHighlighted={isFocused}
-                pathId={`orbit-ring-path-${item.id}`}
                 imageClassName={styles.splitOrbitImg}
                 primaryLoading={mounted ? "eager" : "lazy"}
                 hoverLoading={mounted ? "eager" : "lazy"}
@@ -356,6 +356,25 @@ export default function ShopSplitOrbit({
           </div>
         );
       })}
+
+      {/* Active shirt glowing label — same setup as the / planet landmark overlay */}
+      {activeItem && (
+        <div
+          className={styles.splitSpotAnchor}
+          style={{ "--shop-cell": `${Math.round(metrics.heroSize)}px` }}
+          aria-live="polite"
+        >
+          <Link
+            key={activeItem.id}
+            href={`/shop/${activeItem.slug}`}
+            className={`${spotStyles.spotLabel} ${spotStyles.spotLabelWrap} ${styles.shopSpotLabel}`}
+            style={{ "--spot-accent": activeItem.accentColor }}
+            aria-label={`${activeItem.title} ${activeItem.price}`}
+          >
+            {activeItem.title}
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

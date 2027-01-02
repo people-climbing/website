@@ -29,6 +29,7 @@ import {
   useMediaQuery,
 } from "@/hooks/useBrowserState";
 
+import spotStyles from "@/components/layout/SpotLabel.module.css";
 import styles from "./HomePlanetPage.module.css";
 
 const DIRECTION_CURSORS = Array.from({ length: DIRECTION_SECTORS }, (_, idx) => {
@@ -512,8 +513,9 @@ export default function HomePlanetPage() {
         {activeSpot &&
           (activeSpot.route ? (
             <Link
+              key={activeSpot.id}
               href={activeSpot.route}
-              className={styles.spotLabel}
+              className={spotStyles.spotLabel}
               style={{ "--spot-accent": activeSpot.accent }}
               onPointerDown={stopBubble}
               onPointerUp={stopBubble}
@@ -523,11 +525,12 @@ export default function HomePlanetPage() {
             </Link>
           ) : activeMailtoHref ? (
             <a
+              key={activeSpot.id}
               href={activeMailtoHref}
               target="_blank"
               rel="noopener noreferrer"
               data-no-transition="true"
-              className={styles.spotLabel}
+              className={spotStyles.spotLabel}
               style={{ "--spot-accent": activeSpot.accent }}
               aria-label={`Contact ${activeSpot.email}`}
               onPointerDown={stopBubble}
@@ -543,8 +546,9 @@ export default function HomePlanetPage() {
             </a>
           ) : (
             <span
-              className={styles.spotLabel}
-              style={{ "--spot-accent": activeSpot.accent, cursor: "default" }}
+              key={activeSpot.id}
+              className={`${spotStyles.spotLabel} ${spotStyles.spotLabelStatic}`}
+              style={{ "--spot-accent": activeSpot.accent }}
             >
               {activeSpot.title}
             </span>

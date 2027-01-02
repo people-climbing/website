@@ -15,6 +15,11 @@
   letter-spacing: 0.04em;
   z-index: 80;
   pointer-events: none;
+  filter: blur(var(--text-blur));
+  -webkit-filter: blur(var(--text-blur));
+  text-shadow:
+    var(--text-glow-strong),
+    0 0 20px rgba(0, 0, 0, 0.85);
 }
 
 .selected {
@@ -26,8 +31,6 @@
   right: clamp(15px, 1.8vw, 32px);
   display: inline-flex;
   align-items: baseline;
-  filter: none;
-  text-shadow: none;
 }
 
 .timeDigit,
@@ -77,7 +80,7 @@
   .time {
     top: 16px;
     bottom: auto;
-    font-size: clamp(13px, 3.6vw, 18px);
+    font-size: clamp(19px, 5.4vw, 27px);
   }
 
   .time {
@@ -87,6 +90,8 @@
   .selected {
     left: 16px;
     right: auto;
-    max-width: calc(100vw - 124px);
+    max-width: calc(50vw - 16px);
+    line-height: 1.25;
+    overflow-wrap: break-word;
   }
 }

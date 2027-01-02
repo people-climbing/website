@@ -45,7 +45,7 @@ const models = [
     name: "coke",
     relativeScale: 50,
     relativeOffsetY: 0,
-    text: "cant kill a cowboy",
+    text: "can't kill a cowboy",
     hash: "TRdKqOKR3WE",
   },
   {

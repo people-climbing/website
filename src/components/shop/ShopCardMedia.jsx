@@ -4,33 +4,10 @@ import { memo } from "react";
 import Image from "next/image";
 import styles from "@/app/shop/page.module.css";
 
-function ItemRing({ pathId, ringText }) {
-  return (
-    <div className={styles.cardRingOverlay} aria-hidden="true">
-      <svg className={styles.cardRingSvg} viewBox="0 0 240 240">
-        <defs>
-          <path
-            id={pathId}
-            d="M 120, 120 m -94, 0 a 94,94 0 1,1 188,0 a 94,94 0 1,1 -188,0"
-          />
-        </defs>
-        <circle cx="120" cy="120" r="114" className={styles.outerRing} />
-        <circle cx="120" cy="120" r="86" className={styles.innerRing} />
-        <text className={styles.ringText}>
-          <textPath href={`#${pathId}`} startOffset="25%" textAnchor="middle">
-            {ringText}
-          </textPath>
-        </text>
-      </svg>
-    </div>
-  );
-}
-
 const ShopCardMedia = memo(function ShopCardMedia({
   item,
   holdAscii,
   isHighlighted,
-  pathId,
   imageClassName = "",
   primaryLoading,
   hoverLoading,
@@ -70,8 +47,6 @@ const ShopCardMedia = memo(function ShopCardMedia({
           className={hoverClass}
         />
       </div>
-
-      <ItemRing pathId={pathId} ringText={item.ringText} />
     </div>
   );
 });

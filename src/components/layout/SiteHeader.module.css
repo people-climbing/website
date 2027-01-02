@@ -140,12 +140,11 @@
   }
 
   .mobileControls .menuBadge {
-    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
-      Consolas, monospace;
-    font-size: 12px;
-    letter-spacing: 0.04em;
-    color: #ffffff;
-    text-shadow: var(--text-glow-strong);
+    font-family: inherit;
+    font-size: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    text-shadow: inherit;
   }
 
   /* Full-screen glowing overlay menu */

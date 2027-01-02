@@ -1,0 +1,80 @@
+.spotLabel {
+  --spot-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.85),
+    -0.75px 0 0 rgba(255, 72, 96, 0.35),
+    0.75px 0 0 rgba(72, 184, 255, 0.35),
+    0 0 12px rgba(255, 255, 255, 0.95),
+    0 0 26px color-mix(in srgb, var(--spot-accent, #ffffff) 85%, #ffffff),
+    0 0 46px color-mix(in srgb, var(--spot-accent, #ffffff) 55%, transparent);
+  --spot-shadow-hover:
+    0 2px 12px rgba(0, 0, 0, 0.9),
+    -0.85px 0 0 rgba(255, 72, 96, 0.42),
+    0.85px 0 0 rgba(72, 184, 255, 0.42),
+    0 0 16px rgba(255, 255, 255, 1),
+    0 0 34px color-mix(in srgb, var(--spot-accent, #ffffff) 95%, #ffffff),
+    0 0 60px color-mix(in srgb, var(--spot-accent, #ffffff) 72%, transparent);
+  pointer-events: auto;
+  display: inline-block;
+  padding: 8px 16px;
+  background: transparent;
+  border: none;
+  font-family: var(--font-michroma), sans-serif;
+  font-size: var(--spot-font-size, clamp(22px, 3vw, 46px));
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #ffffff;
+  cursor: pointer;
+  filter: blur(var(--text-blur));
+  -webkit-filter: blur(var(--text-blur));
+  text-shadow: var(--spot-shadow);
+  animation: spotPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition:
+    transform 0.16s ease,
+    text-shadow 0.16s ease;
+}
+
+.spotLabel:hover,
+.spotLabel:focus-visible {
+  transform: scale(1.06);
+  text-shadow: var(--spot-shadow-hover);
+}
+
+.spotLabel:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 6px;
+}
+
+.spotLabelStatic {
+  cursor: default;
+}
+
+.spotLabelPassive {
+  pointer-events: none;
+  cursor: default;
+}
+
+.spotLabelWrap {
+  white-space: normal;
+  text-wrap: balance;
+}
+
+@keyframes spotPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotLabel {
+    animation: none;
+  }
+}

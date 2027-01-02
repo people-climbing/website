@@ -8,6 +8,7 @@ import "./globals.css";
 const michroma = Michroma({
   weight: "400",
   subsets: ["latin"],
+  variable: "--font-michroma",
   display: "swap",
   preload: false,
 });
@@ -77,7 +78,9 @@ const SITE_JSON_LD = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={`${michroma.className} ${emotionEngine.variable}`}>
+      <body
+        className={`${michroma.className} ${michroma.variable} ${emotionEngine.variable}`}
+      >
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
