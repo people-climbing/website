@@ -22,10 +22,14 @@ function resumeSfxContext(sfx) {
 }
 
 /**
- * Preloads & decodes the PS2 select chime via Web Audio API and plays it once
+ * Preloads & decodes a UI select chime via Web Audio API and plays it once
  * whenever `selected` changes to a different non-null value while `muted` is false.
  */
-export default function useSelectSfx(selected, muted = false) {
+export default function useSelectSfx(
+  selected,
+  muted = false,
+  { url = SELECT_SFX_URL, gain: gainValue = SELECT_SFX_GAIN } = {}
+) {
   const prevSelectedRef = useRef(selected);
   const sfxRef = useRef({
     ctx: null,
@@ -45,7 +49,7 @@ export default function useSelectSfx(selected, muted = false) {
     const controller = new AbortController();
     const ctx = new AudioCtx();
     const gain = ctx.createGain();
-    gain.gain.value = SELECT_SFX_GAIN;
+    gain.gain.value = gainValue;
     gain.connect(ctx.destination);
 
     const sfx = sfxRef.current;
@@ -102,7 +106,7 @@ export default function useSelectSfx(selected, muted = false) {
     window.addEventListener("click", unlock, { capture: true, passive: true });
     document.addEventListener("visibilitychange", handleVisibilityResume);
 
-    fetch(SELECT_SFX_URL, { signal: controller.signal })
+    fetch(url, { signal: controller.signal })
       .then((res) => (res.ok ? res.arrayBuffer() : null))
       .then((arr) => (arr && !cancelled ? ctx.decodeAudioData(arr) : null))
       .then((decoded) => {
@@ -128,7 +132,7 @@ export default function useSelectSfx(selected, muted = false) {
       sfx.primed = false;
       ctx.close().catch(() => {});
     };
-  }, []);
+  }, [url, gainValue]);
 
   useEffect(() => {
     const prev = prevSelectedRef.current;

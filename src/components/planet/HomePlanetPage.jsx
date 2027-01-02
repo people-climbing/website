@@ -28,6 +28,7 @@ import {
   useDocumentHidden,
   useMediaQuery,
 } from "@/hooks/useBrowserState";
+import useSelectSfx from "@/hooks/useSelectSfx";
 
 import spotStyles from "@/components/layout/SpotLabel.module.css";
 import styles from "./HomePlanetPage.module.css";
@@ -39,6 +40,11 @@ const DIRECTION_CURSORS = Array.from({ length: DIRECTION_SECTORS }, (_, idx) => 
 });
 
 const CONTACT_MAILTO_HREF = buildMailtoHref(PLANET_SPOTS.find((s) => s.email));
+const LANDMARK_SFX_OPTIONS = {
+  url: "/sounds/select_012.wav",
+  // Level-matched (~-24.9 dBFS RMS / -13.6 dBFS peak) to /sounds/select.wav at 0.3 gain
+  gain: 0.21,
+};
 const CANVAS_DPR = [1, 1.5];
 const CANVAS_PERF = { min: 0.5 };
 const CANVAS_GL = {
@@ -144,6 +150,11 @@ export default function HomePlanetPage() {
   }, [isMobile, applyStageCursor]);
 
   usePageLoadingLock(!planetReady, "home-planet", 10000);
+  useSelectSfx(
+    activeSpot?.id ?? null,
+    isCartOpen || !planetReady,
+    LANDMARK_SFX_OPTIONS
+  );
 
   const handlePlanetReady = useCallback(() => {
     setPlanetReady(true);
